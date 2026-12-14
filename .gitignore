@@ -19,3 +19,5 @@ Thumbs.db
 # Скомпилированные бинарники (оставляем только готовый .rpm)
 Release/Server/
 Release/Desktop/
+Release
+Release/Installer/*.rpm
