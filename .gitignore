@@ -1,0 +1,21 @@
+# .NET / C#
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node / React / Vite
+node_modules/
+dist/
+.vite/
+*.local
+
+# Временные файлы и кеши
+.DS_Store
+Thumbs.db
+*.log
+
+# Скомпилированные бинарники (оставляем только готовый .rpm)
+Release/Server/
+Release/Desktop/
