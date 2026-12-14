@@ -85,7 +85,7 @@ public class BrigadeItemDto
     [JsonPropertyName("code")] public string Code { get; set; } = string.Empty;
     [JsonPropertyName("brigadeName")] public string BrigadeName { get; set; } = string.Empty;
     [JsonPropertyName("specialization")] public string Specialization { get; set; } = string.Empty;
-    public override string ToString() => "{BrigadeName} ({Specialization})";
+    public override string ToString() => $"{BrigadeName} ({Specialization})";
 }
 
 
@@ -101,6 +101,7 @@ public class MaterialItemDto
     [JsonPropertyName("unitPrice")] public decimal UnitPrice { get; set; }
     [JsonPropertyName("is_low_stock")] public bool IsLowStock { get; set; } 
     public string StockStatusText => IsLowStock ? "ДЕФИЦИТ" : "В норме";
+    public override string ToString() => $"{Article} — {MaterialName} (остаток: {StockQuantity} {Unit})";
 
 }
 

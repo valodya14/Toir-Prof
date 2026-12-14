@@ -252,7 +252,7 @@
                 <Border IsVisible="{Binding IsEquipmentDetailsOpen}" Background="#80000000">
                         <Border Width="680" Height="460" Padding="25" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Grid RowDefinitions="Auto,*,Auto">
-                                        <TextBlock Grid.Row="0" Text="{Binding EquipmentDetailsTitle}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <TextBlock Grid.Row="0" Text="{Binding EquipmentsDetailsTitle}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
                                         <TabControl Grid.Row="1">
                                                 <TabItem Header="История статусов">
                                                     <DataGrid ItemsSource="{Binding SelectedEquipmentHistory}" AutoGenerateColumns="False" IsReadOnly="True">
@@ -264,7 +264,7 @@
                                                     </DataGrid>
                                                 </TabItem>
                                                 <TabItem Header="История ремонтов">
-                                                    <DataGrid ItemsSource="{Binding SelectedEquipmentOrders}" AutoGenerateColumns="False" IsReadOnly="True">
+                                                    <DataGrid ItemsSource="{Binding SelectedEquipmentOrder}" AutoGenerateColumns="False" IsReadOnly="True">
                                                         <DataGrid.Columns>
                                                             <DataGridTextColumn Header="Номер" Binding="{Binding OrderNumber}" Width="130"/>
                                                             <DataGridTextColumn Header="Тип" Binding="{Binding OrderType}" Width="120"/>
@@ -278,7 +278,7 @@
                                 </Grid>
                         </Border>
                 </Border>
-                
+
                 <!--  ЭКРАН АВТОБЛОКИРОВКИ (15 СЕКУНД БЕЗДЕЙСТВИЯ) -->
                 <Border IsVisible="{Binding IsScreenLocked}" Background="#E60F172A">
                         <Border Width="360" Padding="30" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
