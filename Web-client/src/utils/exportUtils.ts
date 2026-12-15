@@ -1,15 +1,12 @@
 import html2canvas from "html2canvas";
 
 /**
- * Снимает скриншот указанного DOM-элемента (например, блока с графиками) и скачивает его в формате PNG.
- * @param elementId ID HTML-элемента на странице
- * @param filename Имя сохраняемого файла
+ * Экспортирует DOM-элемент в изображение PNG.
  */
-export async function exportElementToPng(elementId: string, filename = 'analitycs.png') {
+export async function exportElementToPng(elementId: string, filename = 'analytics.png') {
     const element = document.getElementById(elementId);
     if (!element) return;
 
-    // Рендеринг элемента на canvas с двойным масштабом (scale: 2) для четкости изображения
     const canvas = await html2canvas(element, { backgroundColor: '#ffffff', scale: 2 });
     const link = document.createElement('a');
     link.download = filename;
@@ -18,14 +15,35 @@ export async function exportElementToPng(elementId: string, filename = 'analityc
 }
 
 /**
- * Преобразует массив объектов в CSV-файл (с разделителем «;» и BOM для корректного открытия в Excel) и запускает скачивание.
- * @param rows Массив записей для экспорта
- * @param filename Имя сохраняемого CSV-файла
+ * Экспортирует выбранный блок или всю страницу целиком в PDF через рендеринг высокого разрешения и окно сохранения PDF.
+ */
+export async function exportElementToPdf(elementId: string, title = 'Отчёт ИС ТОиР-Проф') {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+
+    const canvas = await html2canvas(element, { backgroundColor: '#ffffff', scale: 1.5 });
+    const imgData = canvas.toDataURL('image/png');
+
+    const printWin = window.open('', '_blank', 'width=1100,height=800');
+    if (!printWin) return;
+
+    printWin.document.write(`
+      <html>
+        <head><title>${title}</title></head>
+        <body style="margin:0; padding:16px; text-align:center;">
+          <img src="${imgData}" style="max-width:100%; height:auto;" onload="window.print(); window.close();" />
+        </body>
+      </html>
+    `);
+    printWin.document.close();
+}
+
+/**
+ * Экспортирует массив объектов в CSV (разделитель ';', кодировка UTF-8 с BOM для Excel).
  */
 export function exportRowsToCsv(rows: Record<string, unknown>[], filename = 'report.csv') {
     if (!rows || !rows.length) return;
 
-    // Формирование заголовков и строк таблицы с экранированием двойных кавычек
     const headers = Object.keys(rows[0]);
     const csvContent = [
         headers.join(';'),
@@ -39,7 +57,6 @@ export function exportRowsToCsv(rows: Record<string, unknown>[], filename = 'rep
         ),
     ].join('\n');
 
-    // Добавление UTF-8 BOM (\uFEFF), чтобы кириллица корректно отображалась в Microsoft Excel
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
