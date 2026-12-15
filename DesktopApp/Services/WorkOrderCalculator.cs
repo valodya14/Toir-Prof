@@ -4,8 +4,14 @@ using System.Collections.Generic;
 
 namespace DesktopApp.Services;
 
+/// <summary>
+/// Позиция списанного материала для расчета стоимости (наименование, количество, цена за единицу).
+/// </summary>
 public record MaterialCostItem(string Name, decimal Quantity, decimal UnitPrice);
 
+/// <summary>
+/// Входные данные заявки на ремонт для предварительной валидации перед отправкой на сервер.
+/// </summary>
 public record WorkOrderValidationInput(
     int? EquipmentId,
     string? OrderType,
@@ -15,13 +21,20 @@ public record WorkOrderValidationInput(
     DateTime? PlannedEnd
 );
 
+/// <summary>
+/// Вспомогательный калькулятор для расчета времени простоя, стоимости материалов и проверки корректности заявок.
+/// </summary>
 public static class WorkOrderCalculator
 {
+    /// <summary>
+    /// Вычисляет длительность простоя оборудования в часах с округлением до двух знаков после запятой.
+    /// </summary>
     public static decimal CalculateDownTimeHours(DateTime? start, DateTime? end)
     {
         if (!start.HasValue || !end.HasValue)
             return 0m;
 
+        // Проверка корректности хронологии дат
         if (end.Value < start.Value)
             throw new ArgumentException("Дата окончания не может быть раньше даты начала", nameof(end));
 
@@ -29,6 +42,9 @@ public static class WorkOrderCalculator
         return Math.Round(hours, 2);
     }
 
+    /// <summary>
+    /// Проверяет заполненность обязательных полей и соблюдение бизнес-правил при создании заявки.
+    /// </summary>
     public static (bool IsValid, string ErrorMessage) ValidateWorkOrder(WorkOrderValidationInput input)
     {
         if (!input.EquipmentId.HasValue || input.EquipmentId <= 0)
@@ -40,6 +56,7 @@ public static class WorkOrderCalculator
         if (string.IsNullOrWhiteSpace(input.Description))
             return (false, "Не заполнено описание работ");
 
+        // Для аварийных заявок обязательно требуется указать причину поломки
         if (input.OrderType == "аварийная" && string.IsNullOrWhiteSpace(input.FailureReason))
             return (false, "Для аварийной заявки обязательна причина отказа");
 
@@ -52,6 +69,9 @@ public static class WorkOrderCalculator
         return (true, string.Empty);
     }
 
+    /// <summary>
+    /// Рассчитывает общую стоимость списка материалов с проверкой на неотрицательные значения количества и цены.
+    /// </summary>
     public static decimal CalculateTotalMaterialCost(IEnumerable<MaterialCostItem>? materials)
     {
         if (materials == null)
@@ -63,7 +83,7 @@ public static class WorkOrderCalculator
             if (item.Quantity < 0)
                 throw new ArgumentOutOfRangeException(nameof(materials), "Количество материала не может быть отрицательным");
 
-            if(item.UnitPrice < 0)
+            if (item.UnitPrice < 0)
                 throw new ArgumentOutOfRangeException(nameof(materials), "Цена материала не может быть отрицательной");
 
             total += item.Quantity * item.UnitPrice;

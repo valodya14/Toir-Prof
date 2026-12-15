@@ -6,10 +6,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API.Controllers;
 
+/// <summary>
+/// Контроллер аналитики и сводных показателей по работе оборудования и ремонтных бригад.
+/// </summary>
 [Authorize]
 [Route("api/analytics")]
 public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
 {
+    /// <summary>
+    /// Возвращает оперативную сводку (KPI) для главной панели мониторинга.
+    /// </summary>
     [HttpGet("dashboard-summary")]
     public async Task<IActionResult> GetDashboardSummary()
     {
@@ -18,6 +24,7 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
         var orders = await db.WorkOrders.ToListAsync();
         var schedules = await db.ScheduleOfPlannedMros.ToListAsync();
 
+        // Подсчет основных показателей по оборудованию и заявкам
         var totalEq = equipments.Count;
         var inRepair = equipments.Count(e => e.Status == "в ремонте");
         var activeOrders = orders.Count(w => w.Status != "закрыта" && w.Status != "отменена" && w.Status != "выполнена");
@@ -26,11 +33,13 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
         var todayOrders = orders.Count(w => w.CreatedAt >= today);
         var totalDowntime = orders.Sum(w => w.DowntimeHours);
 
+        // Расчет среднего времени выполнения заявок по фактическим датам начала и окончания
         var closedWithDates = orders.Where(w => w.ActualStart != null && w.ActualEnd != null).ToList();
         var avgHours = closedWithDates.Count > 0
             ? Math.Round(closedWithDates.Average(x => (x.ActualEnd!.Value - x.ActualStart!.Value).TotalHours), 1)
             : 0;
 
+        // Расчет процента выполнения графика планового ТО
         var totalSched = schedules.Count;
         var doneSched = schedules.Count(s => s.Status == "выполнено");
         var mroCompletionRate = totalSched > 0 ? Math.Round((double)doneSched / totalSched * 100, 1) : 100.0;
@@ -49,9 +58,13 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
         }));
     }
 
+    /// <summary>
+    /// Формирует данные для графиков (распределение оборудования по статусам, заявок по цехам и типам).
+    /// </summary>
     [HttpGet("charts")]
     public async Task<IActionResult> GetCharts([FromQuery] int? workshop_id, [FromQuery] string period = "month")
     {
+        // Определение начальной даты выборки в зависимости от выбранного периода
         var fromDate = period switch
         {
             "day" => DateTime.Today,
@@ -66,12 +79,14 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
             .Where(w => w.CreatedAt >= fromDate)
             .ToListAsync();
 
+        // Фильтрация по конкретному цеху, если передан его идентификатор
         if (workshop_id.HasValue)
         {
             eqList = eqList.Where(e => e.WorkshopId == workshop_id.Value).ToList();
             woList = woList.Where(w => w.Equipment.WorkshopId == workshop_id.Value).ToList();
         }
 
+        // Группировка данных для построения диаграмм
         var equipmentByStatus = eqList
             .GroupBy(e => e.Status)
             .Select(g => new { status = g.Key, count = g.Count() })
@@ -95,6 +110,9 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
         }));
     }
 
+    /// <summary>
+    /// Возвращает динамику простоев, топ-5 проблемного оборудования и рейтинг эффективности бригад.
+    /// </summary>
     [HttpGet("downtime-dynamics")]
     public async Task<IActionResult> GetDowntimeAndBrigades([FromQuery] DateTime? date_from, [FromQuery] DateTime? date_to)
     {
@@ -107,12 +125,14 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
             .Where(w => w.CreatedAt >= start && w.CreatedAt <= end)
             .ToListAsync();
 
+        // Ежедневная динамика часов простоя и количества заявок
         var dynamics = orders
             .GroupBy(w => w.CreatedAt.Date)
             .OrderBy(g => g.Key)
             .Select(g => new { date = g.Key.ToString("yyyy-MM-dd"), downtime_hours = g.Sum(x => x.DowntimeHours), orders_count = g.Count() })
             .ToList();
 
+        // Топ-5 единиц оборудования с наибольшим суммарным временем простоя
         var topEquipment = orders
             .GroupBy(w => new { w.Equipment.InventoryNumber, w.Equipment.EquipmentName })
             .Select(g => new
@@ -124,6 +144,7 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
             .Take(5)
             .ToList();
 
+        // Рейтинг ремонтных бригад по числу завершенных заявок и среднему времени простоя
         var brigadeRating = orders
             .Where(w => w.Brigade != null)
             .GroupBy(w => w.Brigade!.BrigadeName)

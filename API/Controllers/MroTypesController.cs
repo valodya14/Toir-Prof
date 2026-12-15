@@ -10,12 +10,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API.Controllers
 {
+    /// <summary>
+    /// Контроллер справочника видов технического обслуживания и планово-предупредительных ремонтов (ТОиР).
+    /// </summary>
     [Authorize]
     [Route("api/mro-types")]
     public class MroTypesController(DbRch2027FdbContext db) : BaseApiController
     {
+        /// <summary>
+        /// Модель данных для создания и изменения вида ТО.
+        /// </summary>
         public record MroTypeDto(string Code, string TypeName, int? PeriodDays, decimal PlannedDurationHours, string? Description);
 
+        /// <summary>
+        /// Возвращает список видов ТО (по умолчанию только активные записи).
+        /// </summary>
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] bool onlyActive = true)
         {
@@ -26,6 +35,9 @@ namespace API.Controllers
             return Ok(ApiResponse<object>.Ok(items));
         }
 
+        /// <summary>
+        /// Создает новый вид технического обслуживания.
+        /// </summary>
         [HttpPost]
         [Authorize(Roles = "engineer, admin")]
         public async Task<IActionResult> Create([FromBody] MroTypeDto dto)
@@ -45,6 +57,9 @@ namespace API.Controllers
             return StatusCode(201, ApiResponse<object>.Ok(item, "Вид ТО добавлен"));
         }
 
+        /// <summary>
+        /// Обновляет параметры существующего вида ТО.
+        /// </summary>
         [HttpPut("{id:int}")]
         [Authorize(Roles = "engineer, admin")]
         public async Task<IActionResult> Update(int id, [FromBody] MroTypeDto dto)
@@ -62,6 +77,9 @@ namespace API.Controllers
             return Ok(ApiResponse<object>.Ok(item, "Вид ТО обновлен"));
         }
 
+        /// <summary>
+        /// Переводит вид ТО в архив (деактивирует), если по нему нет активных запланированных работ.
+        /// </summary>
         [HttpPatch("{id:int}/deactivate")]
         [Authorize(Roles = "engineer, admin")]
         public async Task<IActionResult> Deactivate(int id)
@@ -69,6 +87,7 @@ namespace API.Controllers
             var item = await db.MroTypes.FindAsync(id);
             if (item == null) return NotFound(ApiResponse<object>.Fail("Вид ТО не найден", "NOT_FOUND"));
 
+            // Проверка наличия незавершенных работ данного типа в графике ТО
             var hasActiveSchedule = await db.ScheduleOfPlannedMros.AnyAsync(s =>
                 s.MroTypeId == id && (s.Status == "запланировано" || s.Status == "назначено" || s.Status == "выполняется"));
 
@@ -81,5 +100,3 @@ namespace API.Controllers
         }
     }
 }
-
-

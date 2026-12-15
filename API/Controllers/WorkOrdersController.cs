@@ -6,6 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API.Controllers;
 
+/// <summary>
+/// Контроллер управления заявками на ремонт и обслуживание (создание, назначение бригад, завершение со списанием материалов и закрытие).
+/// </summary>
 [Authorize]
 [Route("api/work-orders")]
 public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
@@ -25,6 +28,9 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
     public record MaterialItemDto(int MaterialId, decimal Quantity, string? Comment);
     public record CompleteOrderDto(string CompletionReport, List<MaterialItemDto> Materials);
 
+    /// <summary>
+    /// Возвращает постраничный список заявок с учетом прав доступа роли (цех мастера или бригада рабочего) и фильтров.
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? workshop_id,
@@ -45,6 +51,7 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
             .Include(w => w.Brigade)
             .AsQueryable();
 
+        // Разграничение видимости заявок: мастер видит свой цех, рабочий — только заявки своей бригады
         if (CurrentUserRole == "master" && CurrentWorkshopId.HasValue)
             query = query.Where(w => w.Equipment.WorkshopId == CurrentWorkshopId.Value);
         else if (workshop_id.HasValue)
@@ -53,6 +60,7 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         if (CurrentUserRole == "worker" && CurrentBrigadeId.HasValue)
             query = query.Where(w => w.BrigadeId == CurrentBrigadeId.Value);
 
+        // Применение пользовательских фильтров и поиска по номеру заявки или инвентарному номеру
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(w => w.Status == status);
         if (!string.IsNullOrWhiteSpace(priority)) query = query.Where(w => w.Priority == priority);
         if (!string.IsNullOrWhiteSpace(type)) query = query.Where(w => w.OrderType == type);
@@ -85,6 +93,9 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         return Ok(ApiResponse<object>.Ok(new { total, page, pageSize, items }));
     }
 
+    /// <summary>
+    /// Возвращает детальную информацию по заявке, списанные материалы и хронологию изменений из журнала аудита.
+    /// </summary>
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -105,6 +116,9 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         return Ok(ApiResponse<object>.Ok(new { work_order = wo, timeline }));
     }
 
+    /// <summary>
+    /// Создает новую заявку на ремонт с автоматической генерацией номера и проверкой причины отказа для аварийных заявок.
+    /// </summary>
     [HttpPost]
     [Authorize(Roles = "master,engineer,admin")]
     public async Task<IActionResult> Create([FromBody] CreateWorkOrderDto dto)
@@ -119,6 +133,7 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         if (CurrentUserRole == "master" && equipment.WorkshopId != CurrentWorkshopId)
             return StatusCode(403, ApiResponse<object>.Fail("Нельзя создать заявку на оборудование чужого цеха", "FORBIDDEN"));
 
+        // Генерация номера заявки формата Z-ГГГГ-0001
         var year = DateTime.Now.Year;
         var countThisYear = await db.WorkOrders.CountAsync(w => w.CreatedAt.Year == year);
         var orderNumber = $"Z-{year}-{(countThisYear + 1):D4}";
@@ -145,6 +160,9 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         return CreatedAtAction(nameof(GetById), new { id = wo.Id }, ApiResponse<object>.Ok(wo, "Заявка создана"));
     }
 
+    /// <summary>
+    /// Назначает ремонтную бригаду на заявку с проверкой отсутствия пересечений по времени с другими активными заявками.
+    /// </summary>
     [HttpPost("{id:int}/assign")]
     [Authorize(Roles = "master,engineer,admin")]
     public async Task<IActionResult> AssignBrigade(int id, [FromBody] AssignBrigadeDto dto)
@@ -153,6 +171,7 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         if (wo == null)
             return NotFound(ApiResponse<object>.Fail("Заявка не найдена", "NOT_FOUND"));
 
+        // Проверка занятости выбранной бригады в плановый интервал времени данной заявки
         var hasConflict = await db.WorkOrders.AnyAsync(other =>
             other.Id != id &&
             other.BrigadeId == dto.BrigadeId &&
@@ -169,6 +188,7 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         wo.BrigadeId = dto.BrigadeId;
         wo.Status = "назначена";
 
+        // Фиксация смены статуса в журнале аудита
         db.AuditLogs.Add(new AuditLog
         {
             UserId = CurrentUserId,
@@ -182,17 +202,21 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         await db.SaveChangesAsync();
         return Ok(ApiResponse<object>.Ok(wo, "Бригада назначена"));
     }
-
+    /// <summary>
+    /// Завершает выполнение ремонтных работ, фиксирует отчет и в рамках транзакции списывает использованные материалы со склада.
+    /// </summary>
     [HttpPost("{id:int}/complete")]
     [Authorize(Roles = "master,worker,admin")]
     public async Task<IActionResult> Complete(int id, [FromBody] CompleteOrderDto dto)
     {
+        // Открытие транзакции для атомарного списания материалов и обновления статуса заявки
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var wo = await db.WorkOrders.FindAsync(id);
         if (wo == null)
             return NotFound(ApiResponse<object>.Fail("Заявка не найдена", "NOT_FOUND"));
 
+        // Проверка остатков и списание каждого использованного материала
         foreach (var item in dto.Materials)
         {
             var material = await db.Materials.FindAsync(item.MaterialId);
@@ -226,7 +250,10 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         return Ok(ApiResponse<object>.Ok(wo, "Работы завершены, материалы списаны"));
     }
 
-        [HttpPost("{id:int}/close")]
+    /// <summary>
+    /// Окончательно закрывает заявку, рассчитывает фактические часы простоя, возвращает станок в работу и обновляет график ТО.
+    /// </summary>
+    [HttpPost("{id:int}/close")]
     [Authorize(Roles = "master,admin")]
     public async Task<IActionResult> Close(int id)
     {
@@ -234,6 +261,7 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         if (wo == null)
             return NotFound(ApiResponse<object>.Fail("Заявка не найдена", "NOT_FOUND"));
 
+        // Расчет фактического периода и длительности простоя оборудования
         var start = wo.ActualStart ?? wo.CreatedAt;
         var end = DateTime.Now > start ? DateTime.Now : start.AddMinutes(1);
 
@@ -242,9 +270,11 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         wo.ActualEnd = end;
         wo.DowntimeHours = Math.Round((decimal)(end - start).TotalHours, 2);
 
+        // Возврат оборудования в рабочий статус после ремонта
         if (wo.Equipment != null && (wo.Equipment.Status == "в ремонте" || wo.Equipment.Status == "в простое"))
             wo.Equipment.Status = "в работе";
 
+        // Если заявка была создана по графику планового ТО, отмечаем пункт графика выполненным
         if (wo.ScheduleId.HasValue)
         {
             var sched = await db.ScheduleOfPlannedMros.FindAsync(wo.ScheduleId.Value);
@@ -254,5 +284,4 @@ public class WorkOrdersController(DbRch2027FdbContext db) : BaseApiController
         await db.SaveChangesAsync();
         return Ok(ApiResponse<object>.Ok(wo, "Заявка закрыта, простой пересчитан"));
     }
-
 }

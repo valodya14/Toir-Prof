@@ -6,10 +6,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API.Controllers;
 
+/// <summary>
+/// Контроллер управления парком оборудования (просмотр, добавление, редактирование, списание/удаление).
+/// </summary>
 [Authorize]
 [Route("api/equipment")]
 public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
 {
+    /// <summary>
+    /// Модель входных данных для создания и обновления карточки оборудования.
+    /// </summary>
     public record EquipmentDto(
         string InventoryNumber,
         string EquipmentName,
@@ -23,6 +29,9 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         int WorkshopId
     );
 
+    /// <summary>
+    /// Возвращает постраничный список оборудования с фильтрацией по цеху, статусу, модели и поисковой строке.
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? workshop_id,
@@ -32,16 +41,19 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {
+        // Мастер цеха имеет доступ только к оборудованию своего цеха
         if (CurrentUserRole == "master" && workshop_id.HasValue && workshop_id != CurrentWorkshopId)
             return StatusCode(403, ApiResponse<object>.Fail("Нет доступа к оборудованию другого цеха", "FORBIDDEN"));
 
         var query = db.Equipments.Include(e => e.Workshop).AsQueryable();
 
+        // Ограничение выборки по цеху для мастера или по переданному фильтру
         if (CurrentUserRole == "master" && CurrentWorkshopId.HasValue)
             query = query.Where(e => e.WorkshopId == CurrentWorkshopId.Value);
         else if (workshop_id.HasValue)
             query = query.Where(e => e.WorkshopId == workshop_id.Value);
 
+        // Применение дополнительных фильтров поиска
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(e => e.Status == status);
         if (!string.IsNullOrWhiteSpace(model)) query = query.Where(e => e.EquipmentModel.Contains(model));
         if (!string.IsNullOrWhiteSpace(search))
@@ -69,6 +81,9 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         return Ok(ApiResponse<object>.Ok(new { total, page, pageSize, items }));
     }
 
+    /// <summary>
+    /// Возвращает подробную карточку станка вместе с историей смены статусов и списком заявок на ремонт.
+    /// </summary>
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -82,6 +97,7 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         if (CurrentUserRole == "master" && eq.WorkshopId != CurrentWorkshopId)
             return StatusCode(403, ApiResponse<object>.Fail("Нет доступа к оборудованию другого цеха", "FORBIDDEN"));
 
+        // Загрузка истории изменений статусов и связанных ремонтных заявок
         var statusHistory = await db.EquipmentStatusHistories
             .Where(h => h.EquipmentId == id)
             .OrderByDescending(h => h.ChangedAt)
@@ -95,6 +111,9 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         return Ok(ApiResponse<object>.Ok(new { equipment = eq, status_history = statusHistory, work_orders = workOrders }));
     }
 
+    /// <summary>
+    /// Регистрирует новую единицу оборудования в системе.
+    /// </summary>
     [HttpPost]
     [Authorize(Roles = "master,engineer,admin")]
     public async Task<IActionResult> Create([FromBody] EquipmentDto dto)
@@ -123,6 +142,9 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         return CreatedAtAction(nameof(GetById), new { id = eq.Id }, ApiResponse<object>.Ok(eq, "Оборудование добавлено"));
     }
 
+    /// <summary>
+    /// Обновляет параметры оборудования и фиксирует изменение его статуса в журнале истории.
+    /// </summary>
     [HttpPut("{id:int}")]
     [Authorize(Roles = "master,engineer,admin")]
     public async Task<IActionResult> Update(int id, [FromBody] EquipmentDto dto)
@@ -134,6 +156,7 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         if (CurrentUserRole == "master" && eq.WorkshopId != CurrentWorkshopId)
             return StatusCode(403, ApiResponse<object>.Fail("Нет доступа к оборудованию другого цеха", "FORBIDDEN"));
 
+        // Если статус изменился, записываем событие в историю состояний
         if (eq.Status != dto.Status)
         {
             db.EquipmentStatusHistories.Add(new EquipmentStatusHistory
@@ -162,6 +185,9 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         return Ok(ApiResponse<object>.Ok(eq, "Данные оборудования обновлены"));
     }
 
+    /// <summary>
+    /// Удаляет оборудование, если с ним не связаны ремонтные заявки и записи планового ТО.
+    /// </summary>
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "master,engineer,admin")]
     public async Task<IActionResult> Delete(int id)
@@ -170,6 +196,7 @@ public class EquipmentController(DbRch2027FdbContext db) : BaseApiController
         if (eq == null)
             return NotFound(ApiResponse<object>.Fail("Оборудование не найдено", "NOT_FOUND"));
 
+        // Проверка ссылочной целостности перед удалением
         var hasRelated = await db.WorkOrders.AnyAsync(w => w.EquipmentId == id) ||
                          await db.ScheduleOfPlannedMros.AnyAsync(s => s.EquipmentId == id);
 

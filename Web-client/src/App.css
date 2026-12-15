@@ -1,3 +1,4 @@
+/* Стили интерактивной кнопки-счетчика (шаблон Vite) */
 .counter {
   font-size: 16px;
   padding: 5px 10px;
@@ -17,6 +18,7 @@
   }
 }
 
+/* Контейнер 3D-иллюстрации логотипов фреймворка и Vite на стартовом экране */
 .hero {
   position: relative;
 
@@ -38,6 +40,7 @@
     position: absolute;
   }
 
+  /* Верхний слой логотипа фреймворка с изометрическим 3D-наклоном */
   .framework {
     z-index: 1;
     top: 34px;
@@ -46,6 +49,7 @@
       scale(1.4);
   }
 
+  /* Нижний слой логотипа сборщика Vite с изометрическим 3D-наклоном */
   .vite {
     z-index: 0;
     top: 107px;
@@ -56,6 +60,7 @@
   }
 }
 
+/* Центральная секция основного контента */
 #center {
   display: flex;
   flex-direction: column;
@@ -70,6 +75,7 @@
   }
 }
 
+/* Двухколоночный блок ссылок на документацию и ресурсы */
 #next-steps {
   display: flex;
   border-top: 1px solid var(--border);
@@ -89,12 +95,14 @@
     height: 22px;
   }
 
+  /* Адаптация в одну колонку на планшетах и мобильных устройствах */
   @media (max-width: 1024px) {
     flex-direction: column;
     text-align: center;
   }
 }
 
+/* Разделительная граница между левой и правой колонками блока #next-steps */
 #docs {
   border-right: 1px solid var(--border);
 
@@ -104,6 +112,7 @@
   }
 }
 
+/* Список кнопок-ссылок внутри секции #next-steps */
 #next-steps ul {
   list-style: none;
   padding: 0;
@@ -136,6 +145,7 @@
     }
   }
 
+  /* Сетка кнопок по две в ряд на узких экранах */
   @media (max-width: 1024px) {
     margin-top: 20px;
     flex-wrap: wrap;
@@ -153,6 +163,7 @@
   }
 }
 
+/* Вертикальный разделитель-отступ перед подвалом */
 #spacer {
   height: 88px;
   border-top: 1px solid var(--border);
@@ -161,6 +172,7 @@
   }
 }
 
+/* Декоративные треугольные засечки по краям горизонтальных разделителей */
 .ticks {
   position: relative;
   width: 100%;

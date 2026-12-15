@@ -10,11 +10,17 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace API.Controllers
 {
+    /// <summary>
+    /// Контроллер аутентификации и получения профиля текущего пользователя.
+    /// </summary>
     [Route("api/auth")]
     public class AuthController(DbRch2027FdbContext db, IConfiguration config) : BaseApiController
     {
         public record LoginRequest(string Email, string Password);
 
+        /// <summary>
+        /// Выполняет вход пользователя по Email и паролю, возвращая JWT-токен и данные профиля.
+        /// </summary>
         [HttpPost("login")]
         [AllowAnonymous]
         public async Task<IActionResult> Login([FromBody] LoginRequest request)
@@ -22,16 +28,17 @@ namespace API.Controllers
             if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
                 return BadRequest(ApiResponse<object>.Fail("Email и пароль обязательны", "VALIDATION_ERROR"));
 
+            // Поиск пользователя в БД с подгрузкой роли и цеха
             var user = await db.Users
                 .Include(u => u.Role)
                 .Include(u => u.Workshop)
                 .FirstOrDefaultAsync(u => u.Email == request.Email);
 
+            // Проверка существования, активности учетной записи и корректности хеша пароля
             if (user == null || user.IsActive == 0 || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
                 return Unauthorized(ApiResponse<object>.Fail("Неверный Email или пароль", "UNAUTHORIZED"));
 
-
-
+            // Формирование списка утверждений (claims) для JWT-токена
             var claims = new List<Claim>
             {
                 new(ClaimTypes.NameIdentifier, user.Id.ToString()),
@@ -45,6 +52,7 @@ namespace API.Controllers
             if (user.BrigadeId.HasValue)
                 claims.Add(new Claim("brigade_id", user.BrigadeId.Value.ToString()));
 
+            // Генерация и подпись JWT-токена
             var jwtKey = config["Jwt:Key"] ?? "SuperSecretKeyForToirProfChampionship2027_Min32Chars!";
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -75,6 +83,9 @@ namespace API.Controllers
             return Ok(ApiResponse<object>.Ok(responseData, "Успешный вход в систему"));
         }
 
+        /// <summary>
+        /// Возвращает актуальную информацию о текущем авторизованном пользователе.
+        /// </summary>
         [HttpGet("me")]
         [Authorize]
         public async Task<IActionResult> Me()

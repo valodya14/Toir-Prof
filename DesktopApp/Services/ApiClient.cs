@@ -12,6 +12,9 @@ using System.Threading.Tasks;
 
 namespace DesktopApp.Services;
 
+/// <summary>
+/// Стандартная обертка ответа от Web API.
+/// </summary>
 public class ApiEnvelope<T>
 {
     [JsonPropertyName("success")] public bool Success { get; set; }
@@ -20,6 +23,9 @@ public class ApiEnvelope<T>
     [JsonPropertyName("error_code")] public string? ErrorCode { get; set; }
 }
 
+/// <summary>
+/// Профиль авторизованного пользователя.
+/// </summary>
 public class UserProfileDto
 {
     [JsonPropertyName("id")] public int Id { get; set; }
@@ -30,12 +36,18 @@ public class UserProfileDto
     [JsonPropertyName("workshop_name")] public string? WorkshopName { get; set; }
 }
 
+/// <summary>
+/// Ответ сервера при успешной аутентификации (JWT-токен и данные профиля).
+/// </summary>
 public class LoginResponseDto
 {
     [JsonPropertyName("access_token")] public string AccessToken { get; set; } = string.Empty;
     [JsonPropertyName("user")] public UserProfileDto User { get; set; } = new();
 }
 
+/// <summary>
+/// Элемент списка оборудования (станка).
+/// </summary>
 public class EquipmentItemDto
 {
     [JsonPropertyName("id")] public int Id { get; set; }
@@ -47,16 +59,19 @@ public class EquipmentItemDto
     public override string ToString() => $"{InventoryNumber} — {EquipmentName}";
 }
 
-
+/// <summary>
+/// Запись из журнала изменений статуса оборудования.
+/// </summary>
 public class StatusHistoryDto
 {
     [JsonPropertyName("oldStatus")] public string? OldStatus { get; set; }
-    [JsonPropertyName("newStatus")] public string NewStatus {get; set; }
+    [JsonPropertyName("newStatus")] public string NewStatus { get; set; } = string.Empty;
     [JsonPropertyName("changedAt")] public DateTime ChangedAt { get; set; }
-
 }
 
-
+/// <summary>
+/// Детальная карточка оборудования вместе с историей статусов и ремонтов.
+/// </summary>
 public class EquipmentDetailsDto
 {
     [JsonPropertyName("equipment")] public EquipmentItemDto Equipment { get; set; } = new();
@@ -64,7 +79,9 @@ public class EquipmentDetailsDto
     [JsonPropertyName("work_orders")] public List<WorkOrderItemDto> WorkOrders { get; set; } = [];
 }
 
-
+/// <summary>
+/// Запись из графика планово-предупредительного ТО.
+/// </summary>
 public class ScheduleItemDto
 {
     [JsonPropertyName("id")] public int Id { get; set; }
@@ -78,7 +95,9 @@ public class ScheduleItemDto
     public string AlertLabel => IsOverdue ? "ПРОСРОЧЕНО" : (IsUpcoming ? "СКОРО ТО" : "В графике");
 }
 
-
+/// <summary>
+/// Справочный элемент ремонтной бригады.
+/// </summary>
 public class BrigadeItemDto
 {
     [JsonPropertyName("id")] public int Id { get; set; }
@@ -88,7 +107,9 @@ public class BrigadeItemDto
     public override string ToString() => $"{BrigadeName} ({Specialization})";
 }
 
-
+/// <summary>
+/// Складская позиция материала или запчасти.
+/// </summary>
 public class MaterialItemDto
 {
     [JsonPropertyName("id")] public int Id { get; set; }
@@ -99,13 +120,14 @@ public class MaterialItemDto
     [JsonPropertyName("minQuantity")] public decimal MinQuantity { get; set; }
     [JsonPropertyName("storageLocation")] public string StorageLocation { get; set; } = string.Empty;
     [JsonPropertyName("unitPrice")] public decimal UnitPrice { get; set; }
-    [JsonPropertyName("is_low_stock")] public bool IsLowStock { get; set; } 
+    [JsonPropertyName("is_low_stock")] public bool IsLowStock { get; set; }
     public string StockStatusText => IsLowStock ? "ДЕФИЦИТ" : "В норме";
     public override string ToString() => $"{Article} — {MaterialName} (остаток: {StockQuantity} {Unit})";
-
 }
 
-
+/// <summary>
+/// Элемент списка заявок на ремонт.
+/// </summary>
 public class WorkOrderItemDto
 {
     [JsonPropertyName("id")] public int Id { get; set; }
@@ -119,6 +141,9 @@ public class WorkOrderItemDto
     [JsonPropertyName("plannedEnd")] public DateTime PlannedEnd { get; set; }
 }
 
+/// <summary>
+/// Модель полезных данных для создания новой заявки на ремонт.
+/// </summary>
 public class CreateOrderPayload
 {
     public int EquipmentId { get; set; }
@@ -128,15 +153,21 @@ public class CreateOrderPayload
     public string? FailureReason { get; set; }
     public DateTime PlannedStart { get; set; } = DateTime.Now.AddHours(1);
     public DateTime PlannedEnd { get; set; } = DateTime.Now.AddHours(5);
-    public int? BrigadeId { get; set; } 
+    public int? BrigadeId { get; set; }
 }
 
+/// <summary>
+/// Обертка для постраничного списка записей.
+/// </summary>
 public class PagedResult<T>
 {
     [JsonPropertyName("total")] public int Total { get; set; }
     [JsonPropertyName("items")] public List<T> Items { get; set; } = [];
 }
 
+/// <summary>
+/// Сводные показатели (KPI) для главной панели мониторинга.
+/// </summary>
 public class DashboardSummaryDto
 {
     [JsonPropertyName("total_equipment")] public int TotalEquipment { get; set; }
@@ -145,10 +176,14 @@ public class DashboardSummaryDto
     [JsonPropertyName("overdue_orders")] public int OverduOrders { get; set; }
     [JsonPropertyName("total_downtime_hours")] public decimal TotalDowntimeHours { get; set; }
 }
-
+/// <summary>
+/// Клиент для взаимодействия с REST API ИС «ТОиР-Проф» и сохранения локальных черновиков в офлайн-режиме.
+/// </summary>
 public class ApiClient
 {
     private readonly HttpClient _http;
+
+    // Путь к локальному JSON-файлу черновика заявки на случай потери связи с сервером
     private static readonly string DraftFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "ToirProf",
@@ -164,11 +199,14 @@ public class ApiClient
         _http = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(10) };
     }
 
+    /// <summary>
+    /// Выполняет вход по Email и паролю, сохраняя Bearer-токен в заголовках HttpClient.
+    /// </summary>
     public async Task<(bool Ok, string Message)> LoginAsync(string Email, string Password)
     {
         try
         {
-            var resp = await _http.PostAsJsonAsync("api/auth/login", new { Email, Password});
+            var resp = await _http.PostAsJsonAsync("api/auth/login", new { Email, Password });
             var env = await resp.Content.ReadFromJsonAsync<ApiEnvelope<LoginResponseDto>>();
 
             if (!resp.IsSuccessStatusCode || env == null || !env.Success || env.Data == null)
@@ -187,6 +225,9 @@ public class ApiClient
         }
     }
 
+    /// <summary>
+    /// Очищает токен авторизации и данные текущего пользователя при выходе.
+    /// </summary>
     public void LogOut()
     {
         _http.DefaultRequestHeaders.Authorization = null;
@@ -194,7 +235,10 @@ public class ApiClient
         LastPassword = null;
     }
 
-    public async Task<DashboardSummaryDto> GetSummaryAsync()
+    /// <summary>
+    /// Запрашивает оперативную сводку (KPI) для главной страницы.
+    /// </summary>
+    public async Task<DashboardSummaryDto?> GetSummaryAsync()
     {
         try
         {
@@ -209,6 +253,9 @@ public class ApiClient
         }
     }
 
+    /// <summary>
+    /// Загружает список оборудования с поддержкой поиска и фильтрации по статусу.
+    /// </summary>
     public async Task<List<EquipmentItemDto>> GetEquipmentAsync(string? search = null, string? status = null)
     {
         try
@@ -223,8 +270,11 @@ public class ApiClient
             IsOffline = true;
             return [];
         }
-    } 
+    }
 
+    /// <summary>
+    /// Загружает список ремонтных заявок с поддержкой поиска и фильтрации по статусу.
+    /// </summary>
     public async Task<List<WorkOrderItemDto>> GetWorkerOrdersAsync(string? search = null, string? status = null)
     {
         try
@@ -241,6 +291,9 @@ public class ApiClient
         }
     }
 
+    /// <summary>
+    /// Создает новую заявку на сервере; при отсутствии сети сохраняет ее в локальный черновик.
+    /// </summary>
     public async Task<(bool Ok, string Message)> CreateWorkOrderAsync(CreateOrderPayload payload)
     {
         try
@@ -253,7 +306,7 @@ public class ApiClient
                 return (false, env?.Message ?? "Ошибка создания заявки");
 
             DeleteDraft();
-            return(true, "Заявка усешно создана");
+            return (true, "Заявка успешно создана");
         }
         catch (HttpRequestException)
         {
@@ -263,6 +316,9 @@ public class ApiClient
         }
     }
 
+    /// <summary>
+    /// Окончательно закрывает заявку и запускает пересчет времени простоя оборудования.
+    /// </summary>
     public async Task<(bool Ok, string Message)> CloseWorkOrderAsync(int id)
     {
         try
@@ -277,16 +333,22 @@ public class ApiClient
         }
     }
 
-    public async Task<EquipmentDetailsDto> GetEquipmentDetailsAsync(int Id)
+    /// <summary>
+    /// Получает подробную карточку станка с историей статусов и ремонтов.
+    /// </summary>
+    public async Task<EquipmentDetailsDto?> GetEquipmentDetailsAsync(int Id)
     {
         try
         {
             var env = await _http.GetFromJsonAsync<ApiEnvelope<EquipmentDetailsDto>>($"/api/equipment/{Id}");
             return env?.Data;
         }
-        catch { return null ;}
+        catch { return null; }
     }
 
+    /// <summary>
+    /// Загружает график планового технического обслуживания.
+    /// </summary>
     public async Task<List<ScheduleItemDto>> GetScheduleAsync()
     {
         try
@@ -297,6 +359,9 @@ public class ApiClient
         catch { return []; }
     }
 
+    /// <summary>
+    /// Загружает справочник ремонтных бригад.
+    /// </summary>
     public async Task<List<BrigadeItemDto>> GetBrigadeAsync()
     {
         try
@@ -307,6 +372,9 @@ public class ApiClient
         catch { return []; }
     }
 
+    /// <summary>
+    /// Загружает перечень материалов и их текущие остатки на складе.
+    /// </summary>
     public async Task<List<MaterialItemDto>> GetMaterialsAsync()
     {
         try
@@ -317,6 +385,9 @@ public class ApiClient
         catch { return []; }
     }
 
+    /// <summary>
+    /// Формирует заявку на ремонт на основании записи из графика планового ТО.
+    /// </summary>
     public async Task<(bool Ok, string Message)> CreateOrderFromScheduleAsync(int scheduleId)
     {
         try
@@ -328,6 +399,9 @@ public class ApiClient
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Назначает выбранную бригаду на указанную заявку.
+    /// </summary>
     public async Task<(bool Ok, string Message)> AssignBrigadeAsync(int orderId, int brigadeId)
     {
         try
@@ -339,12 +413,15 @@ public class ApiClient
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Завершает работы по заявке с передачей отчета и списанием выбранного материала со склада.
+    /// </summary>
     public async Task<(bool Ok, string Message)> CompleteWorkOrderAsync(int orderId, string report, int? materialId, decimal quantity)
     {
         try
         {
             object materials = (materialId.HasValue && quantity > 0)
-                ? new[] { new { materialId = materialId.Value, quantity, comment = "Списано при закрытии работ"} }
+                ? new[] { new { materialId = materialId.Value, quantity, comment = "Списано при закрытии работ" } }
                 : Array.Empty<object>();
 
             var resp = await _http.PostAsJsonAsync($"/api/work-orders/{orderId}/complete", new { completionReport = report, materials });
@@ -354,6 +431,9 @@ public class ApiClient
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    /// <summary>
+    /// Сохраняет черновик заявки в локальный JSON-файл в каталоге AppData пользователя.
+    /// </summary>
     public async Task SaveDraftAsync(CreateOrderPayload payload)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DraftFilePath)!);
@@ -361,6 +441,9 @@ public class ApiClient
         await File.WriteAllTextAsync(DraftFilePath, json);
     }
 
+    /// <summary>
+    /// Загружает сохраненный черновик заявки из локального файла, если он существует.
+    /// </summary>
     public CreateOrderPayload? LoadDraft()
     {
         if (!File.Exists(DraftFilePath)) return null;
@@ -368,8 +451,11 @@ public class ApiClient
         return JsonSerializer.Deserialize<CreateOrderPayload>(json);
     }
 
+    /// <summary>
+    /// Удаляет файл локального черновика после успешной отправки заявки на сервер.
+    /// 
     public void DeleteDraft()
     {
         if (File.Exists(DraftFilePath)) File.Delete(DraftFilePath);
     }
-}
+} 
