@@ -20,7 +20,7 @@ public class AnalyticsController(DbRch2027FdbContext db) : BaseApiController
 
         var totalEq = equipments.Count;
         var inRepair = equipments.Count(e => e.Status == "в ремонте");
-        var activeOrders = orders.Count(w => w.Status != "закрыта" && w.Status != "отменена");
+        var activeOrders = orders.Count(w => w.Status != "закрыта" && w.Status != "отменена" && w.Status != "выполнена");
         var completedOrders = orders.Count(w => w.Status == "выполнена" || w.Status == "закрыта");
         var overdueOrders = orders.Count(w => w.PlannedEnd < DateTime.Now && w.Status != "выполнена" && w.Status != "закрыта" && w.Status != "отменена");
         var todayOrders = orders.Count(w => w.CreatedAt >= today);

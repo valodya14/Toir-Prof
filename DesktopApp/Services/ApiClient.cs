@@ -347,7 +347,7 @@ public class ApiClient
                 ? new[] { new { materialId = materialId.Value, quantity, comment = "Списано при закрытии работ"} }
                 : Array.Empty<object>();
 
-            var resp = await _http.PostAsJsonAsync($"/api/work-orders/{orderId}/complete", new { completeReport = report, materials });
+            var resp = await _http.PostAsJsonAsync($"/api/work-orders/{orderId}/complete", new { completionReport = report, materials });
             var env = await resp.Content.ReadFromJsonAsync<ApiEnvelope<object>>();
             return (resp.IsSuccessStatusCode, env?.Message ?? "Работы завершены");
         }
