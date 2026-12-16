@@ -29,7 +29,7 @@
 │       ├── api/          # HTTP-клиент Axios с интерцепторами ошибок
 │       ├── components/   # Layout и экраны (Dashboard, Analytics, Orders, Equipment, Schedule, Dictionaries, Reports, Users)
 │       └── utils/        # Утилиты экспорта в PNG, CSV и PDF
-└── docs/                 # Документация проекта
+└── Вocs/                 # Документация проекта
     ├── API_DOCS.md       # Спецификация REST API
     ├── DEPLOYMENT.md     # Инструкция по развёртыванию и администрированию
     ├── USER_GUIDE.md     # Руководство пользователя (Desktop и Web)
