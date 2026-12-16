@@ -5,206 +5,388 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="DesktopApp.Views.MainWindow"
+        xmlns:services="using:DesktopApp.Services"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
         Title="ИС «ТОиР-Проф» — АРМ Мастера цеха"
-        Width="1200" Height="750"
+        Width="1366" Height="768"
+        MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen">
 
-   <!-- Глобальные горячие клавиши: создание заявки (Ctrl+N) и обновление данных (F5) -->
+
+        <Window.Styles>
+                <Style Selector="TextBlock">
+                <Setter Property="FontSize" Value="{Binding UiFontSize}"/>
+                </Style>
+        </Window.Styles>
+
    <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding OpenCreateOrderCommand}" />
         <KeyBinding Gesture="F5" Command="{Binding RefreshAllCommand}" />
    </Window.KeyBindings>
 
    <Grid>
-        <!-- Экран авторизации (отображается, пока пользователь не вошел в систему) -->
+        <!-- 1. Экран авторизации с чекбоксом «Запомнить меня» и кнопкой показа пароля -->
         <Border IsVisible="{Binding IsNotAuthenticated}" Background="#F1F5F9">
-                <Border Width="380" Padding="30" Background="White" CornerRadius="10"
+                <Border Width="400" Padding="30" Background="White" CornerRadius="10"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         BoxShadow="0 4 20 0 #20000000">
-                   <StackPanel Spacing="14">
-                        <TextBlock Text="ИС ТОиР-Проф" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Вход в систему технического обслуживания" Foreground="Gray" HorizontalAlignment="Center"/>
+                   <StackPanel Spacing="12">
+                        <TextBlock Text="ИС «ТОиР-Проф»" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Автоматизированное рабочее место мастера" Foreground="Gray" HorizontalAlignment="Center"/>
 
                         <TextBlock Text="Email:" FontWeight="SemiBold"/>
                         <TextBox Text="{Binding LoginEmail}" Watermark="ivanov@pmz.ru"/>
 
                         <TextBlock Text="Пароль:" FontWeight="SemiBold"/>
-                        <TextBox Text="{Binding LoginPassword}" PasswordChar="*"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                                <TextBox Grid.Column="0" Text="{Binding LoginPassword}" PasswordChar="{Binding PasswordMaskChar}"/>
+                                <Button Grid.Column="1" Content="👁" Command="{Binding ToggleShowPasswordCommand}" Margin="6,0,0,0" ToolTip.Tip="Показать / скрыть пароль"/>
+                        </Grid>
+
+                        <CheckBox Content="Запомнить меня в этой системе" IsChecked="{Binding RememberMe}"/>
 
                         <Button Content="Войти в систему" Command="{Binding LoginCommand}"
+                                IsEnabled="{Binding !IsLoggingIn}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 Background="#2563EB" Foreground="White" Padding="10" FontWeight="Bold"/>
-                        
-                        <!-- Вывод ошибок авторизации -->
+
+                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoggingIn}" Height="4"/>
                         <TextBlock Text="{Binding StatusMessage}" Foreground="Crimson" TextWrapping="Wrap" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
         </Border>
 
-        <!-- Основное рабочее пространство (шапка, вкладки и нижняя строка статуса) -->
-        <Grid IsVisible="{Binding IsAuthenticated}" RowDefinitions="50, *, 30">
-                <!-- Верхняя панель навигации с ФИО/цехом пользователя и кнопками управления -->
-                <Border Grid.Row="0" Background="#1E293B" Padding="15,0">
-                        <Grid ColumnDefinitions="*,Auto,Auto">
-                                <TextBlock Grid.Column="0" Text="{Binding CurrentUserTitle}" Foreground="White" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                                <Button Grid.Column="1" Content="Обновить (F5)" Command="{Binding RefreshAllCommand}" Margin="0, 0, 10, 0"/>
-                                <Button Grid.Column="2" Content="Выйти" Command="{Binding LogoutCommand}" Background="#DC2626" Foreground="White"/>
-                        </Grid>
-                </Border>
+        <!-- 2. Основное рабочее пространство -->
+        <Grid IsVisible="{Binding IsAuthenticated}" RowDefinitions="52, *, 30">
+                <!-- Верхняя панель: хлебные крошки, настройка шрифта, аватар, ФИО/роль/цех, обновить и выход -->
+                        <Border Grid.Row="0" Background="#1E293B" Padding="12,0">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+                                        <TextBlock Grid.Column="0" Text="{Binding BreadcrumbText}" Foreground="#93C5FD"
+                                                VerticalAlignment="Center" FontWeight="SemiBold"
+                                                TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
 
-                <!-- Основные разделы АРМ Мастера -->
-                <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" Margin="10">
-                        <!-- Вкладка 1: Сводка KPI по цеху -->
-                        <TabItem Header="Главная">
-                                <StackPanel Spacing="20" Margin="15">
-                                        <TextBlock Text="Оперативная сводка по цеху" FontSize="20" FontWeight="Bold" />
-                                        <!-- Карточки ключевых показателей -->
-                                        <UniformGrid Columns="5" HorizontalAlignment="Stretch">
-                                                <Border Background="#EFF6FF" Padding="15" Margin="5" CornerRadius="8">
-                                                        <StackPanel>
-                                                                <TextBlock Text="Всего станков" Foreground="#1E40AF" />
-                                                                <TextBlock Text="{Binding TotalEquipment}" FontSize="28" FontWeight="Bold" />
+                                        <Button Grid.Column="1" Command="{Binding ToggleNotificationsCommand}" Background="#334155" Foreground="White" Padding="8,4" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <TextBlock Text="🔔"/>
+                                                        <TextBlock Text="{Binding UnreadNotificationsCount}" FontWeight="Bold" Foreground="#FBBF24"/>
+                                                </StackPanel>
+                                        </Button>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="Шрифт:" Foreground="#CBD5E1" VerticalAlignment="Center" FontSize="12"/>
+                                                <Border Background="#FFFFFF" CornerRadius="4" Padding="4,1">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding UiFontSize}" Foreground="#0F172A" VerticalAlignment="Center" FontSize="12" FontWeight="Bold" MinWidth="18" TextAlignment="Center"/>
+                                                                <Button Content="▲" Command="{Binding IncreaseFontSizeCommand}" Padding="4,1" FontSize="9" Background="Transparent" Foreground="#0F172A"/>
+                                                                <Button Content="▼" Command="{Binding DecreaseFontSizeCommand}" Padding="4,1" FontSize="9" Background="Transparent" Foreground="#0F172A"/>
                                                         </StackPanel>
                                                 </Border>
-                                                <Border Background="#FEF2F2" Padding="15" Margin="5" CornerRadius="8">
-                                                        <StackPanel>
-                                                                <TextBlock Text="В ремонте" Foreground="#991B1B" />
-                                                                <TextBlock Text="{Binding InRepairEquipment}" FontSize="28" FontWeight="Bold" />
-                                                        </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <Border Width="28" Height="28" CornerRadius="14" Background="#2563EB">
+                                                        <TextBlock Text="{Binding CurrentUserInitials}" Foreground="White" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Border>
-                                                <Border Background="#FEFCE8" Padding="15" Margin="5" CornerRadius="8">
-                                                        <StackPanel>
-                                                                <TextBlock Text="Активных заявок" Foreground="#854D0E" />
-                                                                <TextBlock Text="{Binding ActiveOrders}" FontSize="28" FontWeight="Bold" />
-                                                        </StackPanel>
-                                                </Border>
-                                                <Border Background="#FFF1F2" Padding="15" Margin="5" CornerRadius="8">
-                                                        <StackPanel>
-                                                                <TextBlock Text="Просрочено" Foreground="#BE123C" />
-                                                                <TextBlock Text="{Binding OverdueOrders}" FontSize="28" FontWeight="Bold" />
-                                                        </StackPanel>
-                                                </Border>
-                                                <Border Background="#F0FDF4" Padding="15" Margin="5" CornerRadius="8">
-                                                        <StackPanel>
-                                                                <TextBlock Text="Простой (ч)" Foreground="#166534" />
-                                                                <TextBlock Text="{Binding TotalDowntimeHours}" FontSize="28" FontWeight="Bold" />
-                                                        </StackPanel>
-                                                </Border>
-                                        </UniformGrid>
+                                                <TextBlock Text="{Binding CurrentUserTitle}" Foreground="White" VerticalAlignment="Center" FontSize="12" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="4" Content="↻ Обновить" Command="{Binding RefreshAllCommand}" Padding="8,4" Margin="0,0,6,0"/>
+                                        <Button Grid.Column="5" Content="Выйти" Command="{Binding LogoutCommand}" Background="#DC2626" Foreground="White" Padding="10,4"/>
+                                </Grid>
+                        </Border>
 
-                                        <Button Content="+ Создать новую заявку (Ctrl+N)" Command="{Binding OpenCreateOrderCommand}"
-                                                Background="#16A34A" Foreground="White" Padding="15,10" FontWeight="Bold" HorizontalAlignment="Left" />
-                                </StackPanel>
+
+                                <!-- Основные разделы АРМ (боковая навигация слева на 7 разделов) -->
+                <TabControl Grid.Row="1" TabStripPlacement="Left" SelectedIndex="{Binding SelectedTabIndex}" Margin="8">
+                        <!-- Раздел 1: Главная (Дашборд) -->
+                        <TabItem Header="1. Главная">
+                                <ScrollViewer>
+                                        <StackPanel Spacing="16" Margin="14">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                        <TextBlock Grid.Column="0" Text="Оперативная сводка по цеху" FontSize="20" FontWeight="Bold"/>
+                                                        <Button Grid.Column="1" Content="+ Новая заявка (Ctrl+N)" Command="{Binding OpenCreateOrderCommand}" Background="#16A34A" Foreground="White" Padding="14,8" FontWeight="Bold"/>
+                                                </Grid>
+
+                                                <!-- 4 карточки KPI с индикацией тренда -->
+                                                <UniformGrid Columns="4">
+                                                        <Border Background="#EFF6FF" Padding="14" Margin="4" CornerRadius="8">
+                                                                <StackPanel Spacing="4">
+                                                                        <TextBlock Text="Оборудование в работе / ремонте" Foreground="#1E40AF" FontSize="12"/>
+                                                                        <TextBlock FontSize="24" FontWeight="Bold">
+                                                                                <Run Text="{Binding TotalEquipment}"/>
+                                                                                <Run Text=" / "/>
+                                                                                <Run Text="{Binding InRepairEquipment}" Foreground="#DC2626"/>
+                                                                        </TextBlock>
+                                                                        <TextBlock Text="{Binding KpiTrendText}" Foreground="#1D4ED8" FontSize="12" FontWeight="SemiBold"/>
+                                                                </StackPanel>
+                                                        </Border>
+                                                        <Border Background="#FEFCE8" Padding="14" Margin="4" CornerRadius="8">
+                                                                <StackPanel Spacing="4">
+                                                                        <TextBlock Text="Активные заявки (новых сегодня)" Foreground="#854D0E" FontSize="12"/>
+                                                                        <TextBlock FontSize="24" FontWeight="Bold">
+                                                                                <Run Text="{Binding ActiveOrders}"/>
+                                                                                <Run Text=" (+"/>
+                                                                                <Run Text="{Binding TodayOrders}"/>
+                                                                                <Run Text=")"/>
+                                                                        </TextBlock>
+                                                                        <TextBlock Text="▲ В оперативной работе" Foreground="#B45309" FontSize="12" FontWeight="SemiBold"/>
+                                                                </StackPanel>
+                                                        </Border>
+                                                        <Border Background="#FFF1F2" Padding="14" Margin="4" CornerRadius="8">
+                                                                <StackPanel Spacing="4">
+                                                                        <TextBlock Text="Просрочено заявок" Foreground="#BE123C" FontSize="12"/>
+                                                                        <TextBlock Text="{Binding OverdueOrders}" FontSize="24" FontWeight="Bold" Foreground="#BE123C"/>
+                                                                        <TextBlock Text="Требуют приоритетного контроля" Foreground="#BE123C" FontSize="12"/>
+                                                                </StackPanel>
+                                                        </Border>
+                                                        <Border Background="#F0FDF4" Padding="14" Margin="4" CornerRadius="8">
+                                                                <StackPanel Spacing="4">
+                                                                        <TextBlock Text="Ср. время ремонта / Простой" Foreground="#166534" FontSize="12"/>
+                                                                        <TextBlock FontSize="24" FontWeight="Bold">
+                                                                                <Run Text="{Binding AvgCompletionHours}"/>
+                                                                                <Run Text=" ч"/>
+                                                                        </TextBlock>
+                                                                        <TextBlock FontSize="12" Foreground="#15803D">
+                                                                                <Run Text="Общий простой: "/>
+                                                                                <Run Text="{Binding TotalDowntimeHours}"/>
+                                                                                <Run Text=" ч"/>
+                                                                        </TextBlock>
+                                                                </StackPanel>
+                                                        </Border>
+                                                </UniformGrid>
+
+                                                <!-- Последние 10 активных заявок и предстоящие ТО на 7 дней -->
+                                                <Grid ColumnDefinitions="1.3*,*" Margin="0,6,0,0">
+                                                        <Border Grid.Column="0" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                                                                <StackPanel Spacing="8">
+                                                                        <Grid ColumnDefinitions="*,Auto">
+                                                                                <TextBlock Grid.Column="0" Text="Последние 10 активных заявок" FontWeight="Bold" FontSize="15"/>
+                                                                                <Button Grid.Column="1" Content="Подробнее" Command="{Binding OpenWorkOrderDetailsCommand}" FontSize="12"/>
+                                                                        </Grid>
+                                                                        <DataGrid ItemsSource="{Binding RecentActiveOrders}" SelectedItem="{Binding SelectedWorkOrder}" AutoGenerateColumns="False" IsReadOnly="True" Height="260" GridLinesVisibility="All">
+                                                                                <DataGrid.Columns>
+                                                                                        <DataGridTextColumn Header="Номер" Binding="{Binding OrderNumber}" Width="125"/>
+                                                                                        <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="*"/>
+                                                                                        <DataGridTextColumn Header="Приоритет" Binding="{Binding Priority}" Width="115"/>
+                                                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="105"/>
+                                                                                </DataGrid.Columns>
+                                                                        </DataGrid>
+                                                                </StackPanel>
+                                                        </Border>
+
+                                                        <Border Grid.Column="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12">
+                                                                <StackPanel Spacing="8">
+                                                                        <TextBlock Text="Предстоящие и просроченные ТО (7 дней)" FontWeight="Bold" FontSize="15"/>
+                                                                        <DataGrid ItemsSource="{Binding UpcomingSchedules7Days}" AutoGenerateColumns="False" IsReadOnly="True" Height="260" GridLinesVisibility="All">
+                                                                                <DataGrid.Columns>
+                                                                                        <DataGridTextColumn Header="Дата" Binding="{Binding PlannedDate, StringFormat={}{0:dd.MM.yyyy}}" Width="95"/>
+                                                                                        <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="*"/>
+                                                                                        <DataGridTextColumn Header="Контроль" Binding="{Binding AlertLabel}" Width="105"/>
+                                                                                </DataGrid.Columns>
+                                                                        </DataGrid>
+                                                                </StackPanel>
+                                                        </Border>
+                                                </Grid>
+                                        </StackPanel>
+                                </ScrollViewer>
                         </TabItem>
 
-                        <!-- Вкладка 2: Реестр оборудования цеха и просмотр истории -->
-                        <TabItem Header="Оборудование">
-                                <Grid RowDefinitions="Auto,*" Margin="10">
-                                        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0, 0, 0, 10">
-                                                <TextBox Text="{Binding SearchQuery}" Width="260" Watermark="Посик по инв. номеру или названию..."/>
-                                                <Button Content="Найти" Command="{Binding RefreshAllCommand}"/>
-                                                <Button Content="Карточка станка (История)" Command="{Binding OpenEquipmentDetailsCommand}" Background="#0284C7" Foreground="White"/>
-                                        </StackPanel>
-                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Equipments}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All" SelectedItem="{Binding SelectedEquipment}">
+                        <!-- Раздел 2: Оборудование -->
+                        <TabItem Header="2. Оборудование">
+                                <Grid RowDefinitions="Auto,*,Auto" Margin="10">
+                                        <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                                                <TextBox Text="{Binding SearchQuery}" Width="190" Watermark="Инв. № или название..." Margin="0,0,6,6"/>
+                                                <TextBox Text="{Binding FilterEquipmentModel}" Width="140" Watermark="Фильтр по модели..." Margin="0,0,6,6"/>
+                                                <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding FilterStatus}" Width="140" Margin="0,0,6,6"/>
+                                                <Button Content="Найти" Command="{Binding RefreshAllCommand}" Margin="0,0,6,6"/>
+                                                <Button Content="+ Добавить" Command="{Binding OpenAddEquipmentCommand}" Background="#16A34A" Foreground="White" Margin="0,0,6,6"/>
+                                                <Button Content="Изменить" Command="{Binding OpenEditEquipmentCommand}" Margin="0,0,6,6"/>
+                                                <Button Content="Карточка станка" Command="{Binding OpenEquipmentDetailsCommand}" Background="#0284C7" Foreground="White" Margin="0,0,6,6"/>
+                                                <Button Content="Удалить" Command="{Binding RequestDeleteEquipmentCommand}" Background="#DC2626" Foreground="White" Margin="0,0,0,6"/>
+                                        </WrapPanel>
+                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Equipments}" SelectedItem="{Binding SelectedEquipment}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All">
                                                 <DataGrid.Columns>
                                                         <DataGridTextColumn Header="Инв. №" Binding="{Binding InventoryNumber}" Width="110"/>
-                                                        <DataGridTextColumn Header="Наименование" Binding="{Binding EquipmentName}" Width="250"/>
+                                                        <DataGridTextColumn Header="Наименование" Binding="{Binding EquipmentName}" Width="240"/>
                                                         <DataGridTextColumn Header="Модель" Binding="{Binding EquipmentModel}" Width="150"/>
-                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="160"/>
+                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="140"/>
                                                         <DataGridTextColumn Header="Цех" Binding="{Binding WorkshopName}" Width="*"/>
                                                 </DataGrid.Columns>
                                         </DataGrid>
+                                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                                <TextBlock Text="Строк:" VerticalAlignment="Center"/>
+                                                <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" Width="75"/>
+                                                <Button Content="←" Command="{Binding PrevPageCommand}"/>
+                                                <TextBlock Text="{Binding CurrentPage, StringFormat=Стр. {0}}" VerticalAlignment="Center"/>
+                                                <Button Content="→" Command="{Binding NextPageCommand}"/>
+                                        </StackPanel>
                                 </Grid>
                         </TabItem>
 
-                                                <!-- Вкладка 3: Журнал ремонтных заявок и управление их жизненным циклом -->
-                        <TabItem Header="Заявки на ремонт">
+                        <!-- Раздел 3: Заявки на ремонт -->
+                        <TabItem Header="3. Заявки">
+                                <Grid RowDefinitions="Auto,*,Auto" Margin="10">
+                                        <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                                                <Button Content="+ Новая (Ctrl+N)" Command="{Binding OpenCreateOrderCommand}" Background="#16A34A" Foreground="White" Margin="0,0,6,6"/>
+                                                <Button Content="1. Назначить бригаду" Command="{Binding OpenAssignModalCommand}" Background="#0284C7" Foreground="White" Margin="0,0,6,6"/>
+                                                <Button Content="2. Завершить и списать" Command="{Binding OpenCompleteModalCommand}" Background="#D97706" Foreground="White" Margin="0,0,6,6"/>
+                                                <Button Content="3. Закрыть заявку" Command="{Binding CloseSelectedOrderCommand}" Background="#2563EB" Foreground="White" Margin="0,0,6,6"/>
+                                                <Button Content="Карточка заявки" Command="{Binding OpenWorkOrderDetailsCommand}" Background="#0F172A" Foreground="White" Margin="0,0,6,6"/>
+                                                <TextBox Text="{Binding SearchQuery}" Width="170" Watermark="Поиск..." Margin="0,0,6,6"/>
+                                                <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding FilterStatus}" Width="125" Margin="0,0,6,6"/>
+                                                <ComboBox ItemsSource="{Binding TypeFilters}" SelectedItem="{Binding FilterOrderType}" Width="120" Margin="0,0,6,6"/>
+                                                <ComboBox ItemsSource="{Binding PriorityFilters}" SelectedItem="{Binding FilterPriority}" Width="125" Margin="0,0,6,6"/>
+                                                <Button Content="Фильтр" Command="{Binding RefreshAllCommand}" Margin="0,0,0,6"/>
+                                        </WrapPanel>
+                                        <DataGrid Grid.Row="1" ItemsSource="{Binding WorkOrders}" SelectedItem="{Binding SelectedWorkOrder}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All">
+                                                <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Номер" Binding="{Binding OrderNumber}" Width="120"/>
+                                                        <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="230"/>
+                                                        <DataGridTextColumn Header="Тип" Binding="{Binding OrderType}" Width="100"/>
+                                                        <DataGridTextColumn Header="Приоритет" Binding="{Binding Priority}" Width="110"/>
+                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="115"/>
+                                                        <DataGridTextColumn Header="Бригада" Binding="{Binding BrigadeName}" Width="140"/>
+                                                        <DataGridTextColumn Header="План. окончание" Binding="{Binding PlannedEnd, StringFormat={}{0:dd.MM.yyyy HH:mm}}" Width="*"/>
+                                                </DataGrid.Columns>
+                                        </DataGrid>
+                                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                                <TextBlock Text="Строк:" VerticalAlignment="Center"/>
+                                                <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" Width="75"/>
+                                                <Button Content="←" Command="{Binding PrevPageCommand}"/>
+                                                <TextBlock Text="{Binding CurrentPage, StringFormat=Стр. {0}}" VerticalAlignment="Center"/>
+                                                <Button Content="→" Command="{Binding NextPageCommand}"/>
+                                        </StackPanel>
+                                </Grid>
+                        </TabItem>
+
+                        <!-- Раздел 4: График планового ТО с календарем -->
+                        <TabItem Header="4. График ТО">
+                                <Grid ColumnDefinitions="300,*" Margin="8">
+                                        <StackPanel Grid.Column="0" Spacing="10" Margin="0,0,12,0">
+                                                <TextBlock Text="Календарь планового ТО" FontWeight="Bold"/>
+                                                <Calendar SelectedDate="{Binding SelectedCalendarDate}"/>
+                                                <Button Content="Показать все даты" Command="{Binding ClearCalendarFilterCommand}" HorizontalAlignment="Stretch"/>
+                                                <Button Content="Применить фильтр по дате" Command="{Binding RefreshAllCommand}" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                        <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                                                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
+                                                        <Button Content="Сформировать заявку из графика ТО" Command="{Binding GenerateOrderFromScheduleCommand}" Background="#16A34A" Foreground="White" FontWeight="Bold"/>
+                                                        <Button Content="+ Добавить в график" Command="{Binding OpenAddScheduleCommand}" Background="#0284C7" Foreground="White"/>
+                                                        <Button Content="Обновить график" Command="{Binding RefreshAllCommand}"/>
+                                                </StackPanel>
+                                                <DataGrid Grid.Row="1" ItemsSource="{Binding Schedules}" SelectedItem="{Binding SelectedScheduleItem}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All"
+                                                                HorizontalScrollBarVisibility="Auto">
+                                                        <DataGrid.Styles>
+                                                                <Style Selector="DataGridRow" x:DataType="services:ScheduleItemDto">
+                                                                        <Setter Property="Background" Value="{Binding RowBgColor}"/>
+                                                                </Style>
+                                                        </DataGrid.Styles>
+
+                                                        <DataGrid.Columns>
+                                                                <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="220"/>
+                                                                <DataGridTextColumn Header="Вид ТО" Binding="{Binding MroTypeName}" Width="190"/>
+                                                                <DataGridTextColumn Header="Дата" Binding="{Binding PlannedDate, StringFormat={}{0:dd.MM.yyyy}}" Width="110"/>
+                                                                <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="120"/>
+                                                                <DataGridTextColumn Header="Контроль срока" Binding="{Binding AlertLabel}" Width="130"/>
+                                                                <DataGridTextColumn Header="Бригада" Binding="{Binding BrigadeName}" Width="*"/>
+                                                        </DataGrid.Columns>
+                                                </DataGrid>
+                                        </Grid>
+                                </Grid>
+                        </TabItem>
+
+                        <!-- Раздел 5: Склад материалов -->
+                        <TabItem Header="5. Материалы">
                                 <Grid RowDefinitions="Auto,*" Margin="10">
-                                        <!-- Панель действий с заявками: создание, назначение бригады, завершение со списанием и окончательное закрытие -->
                                         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
-                                                <Button Content="+ Новая заявка (Ctrl+N)" Command="{Binding OpenCreateOrderCommand}" Background="#16A34A" Foreground="White"/>
-                                                <Button Content="Закрыть выбранную заявку" Command="{Binding CloseSelectedOrderCommand}" Background="#2563EB" Foreground="White"/>
-                                                <TextBox Text="{Binding SearchQuery}" Width="240" Watermark="Поиск заявки..."/>
-                                                <Button Content="Фильтр" Command="{Binding RefreshAllCommand}"/>
-                                                <Button Content="1. Назначить бригаду" Command="{Binding OpenAssignModalCommand}" Background="#0284C7" Foreground="White"/>
-                                                <Button Content="2. Завершить и списать материалы" Command="{Binding OpenCompleteModalCommand}" Background="#D97706" Foreground="White"/>
-                                        </StackPanel>
-                                        <DataGrid Grid.Row="1" ItemsSource="{Binding WorkOrders}" SelectedItem="{Binding SelectedWorkOrder}"
-                                                        AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All">
-                                                <DataGrid.Columns>
-                                                        <DataGridTextColumn Header="Номер" Binding="{Binding OrderNumber}" Width="130"/>
-                                                        <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="260"/>
-                                                        <DataGridTextColumn Header="Тип" Binding="{Binding OrderType}" Width="110"/>
-                                                        <DataGridTextColumn Header="Приоритет" Binding="{Binding Priority}" Width="120"/>
-                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="130"/>
-                                                        <DataGridTextColumn Header="Бригада" Binding="{Binding BrigadeName}" Width="150"/>
-                                                        <DataGridTextColumn Header="План. окончание" Binding="{Binding PlannedEnd}" Width="*"/>
-                                                </DataGrid.Columns>
-                                        </DataGrid>
-                                </Grid>
-                        </TabItem>
-
-                        <!-- Вкладка 4: График планово-предупредительного ТО и генерация заявок из него -->
-                        <TabItem Header="График планового ТО">
-                                <Grid RowDefinitions="Auto,*" Margin="10">
-                                        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0, 0, 0, 10">
-                                                <Button Content="Сформировать заявку из графика ТО" Command="{Binding GenerateOrderFromScheduleCommand}" Background="#16A34A" Foreground="White" FontWeight="Bold"/>
-                                                <Button Content="Обновить график" Command="{Binding RefreshAllCommand}"/>
-                                        </StackPanel>
-                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Schedules}" SelectedItem="{Binding SelectedScheduleItem}"
-                                                AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All">
-                                                <DataGrid.Columns>
-                                                        <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="260"/>
-                                                        <DataGridTextColumn Header="Вид ТО" Binding="{Binding MroTypeName}" Width="220"/>
-                                                        <DataGridTextColumn Header="Плановая дата" Binding="{Binding PlannedDate}" Width="150"/>
-                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="140"/>
-                                                        <DataGridTextColumn Header="Контроль срока" Binding="{Binding AlertLabel}" Width="140"/>
-                                                        <DataGridTextColumn Header="Бригада" Binding="{Binding BrigadeName}" Width="*"/>
-                                                </DataGrid.Columns>
-                                        </DataGrid>
-                                </Grid>
-                        </TabItem>
-
-                        <!-- Вкладка 5: Складской учет материалов и контроль минимальных остатков -->
-                        <TabItem Header="Склад материалов">
-                                <Grid RowDefinitions="Auto,*" Margin="10">
-                                        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0, 0, 0, 10">
-                                                <TextBlock Text="Контроль остатков запасных запчастей и расходных материлов" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Контроль остатков запасных частей и расходных материалов" VerticalAlignment="Center" FontWeight="SemiBold"/>
                                                 <Button Content="Обновить остатки" Command="{Binding RefreshAllCommand}"/>
                                         </StackPanel>
-                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Materials}"
-                                                AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All">
+                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Materials}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All">
                                                 <DataGrid.Columns>
                                                         <DataGridTextColumn Header="Артикул" Binding="{Binding Article}" Width="100"/>
-                                                        <DataGridTextColumn Header="Наименование" Binding="{Binding MaterialName}" Width="260"/>
-                                                        <DataGridTextColumn Header="Остаток" Binding="{Binding StockQuantity}" Width="100"/>
-                                                        <DataGridTextColumn Header="Мин. порог" Binding="{Binding MinQuantity}" Width="100"/>
-                                                        <DataGridTextColumn Header="Ед." Binding="{Binding Unit}" Width="70"/>
-                                                        <DataGridTextColumn Header="Цена (руб)" Binding="{Binding UnitPrice}" Width="110"/>
+                                                        <DataGridTextColumn Header="Наименование" Binding="{Binding MaterialName}" Width="240"/>
+                                                        <DataGridTextColumn Header="Остаток" Binding="{Binding StockQuantity}" Width="95"/>
+                                                        <DataGridTextColumn Header="Мин. порог" Binding="{Binding MinQuantity}" Width="95"/>
+                                                        <DataGridTextColumn Header="Ед." Binding="{Binding Unit}" Width="65"/>
+                                                        <DataGridTextColumn Header="Цена (руб)" Binding="{Binding UnitPrice}" Width="105"/>
                                                         <DataGridTextColumn Header="Склад" Binding="{Binding StorageLocation}" Width="120"/>
                                                         <DataGridTextColumn Header="Состояние" Binding="{Binding StockStatusText}" Width="*"/>
                                                 </DataGrid.Columns>
                                         </DataGrid>
                                 </Grid>
                         </TabItem>
+
+                        <!-- Раздел 6: Ремонтные бригады (состав, специализация, загруженность и активные заявки) -->
+                        <TabItem Header="6. Бригады">
+                                <Grid ColumnDefinitions="1.2*,*" Margin="10">
+                                        <DataGrid Grid.Column="0" ItemsSource="{Binding Brigades}" SelectedItem="{Binding SelectedBrigade}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All" Margin="0,0,10,0">
+                                                <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Код" Binding="{Binding Code}" Width="80"/>
+                                                        <DataGridTextColumn Header="Наименование бригады" Binding="{Binding BrigadeName}" Width="200"/>
+                                                        <DataGridTextColumn Header="Специализация" Binding="{Binding Specialization}" Width="170"/>
+                                                        <DataGridTextColumn Header="Загруженность" Binding="{Binding LoadStatus}" Width="*"/>
+                                                </DataGrid.Columns>
+                                        </DataGrid>
+                                        <Border Grid.Column="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12">
+                                                <StackPanel Spacing="8">
+                                                        <TextBlock Text="Активные заявки выбранной бригады" FontWeight="Bold" FontSize="15"/>
+                                                        <DataGrid ItemsSource="{Binding SelectedBrigadeOrders}" AutoGenerateColumns="False" IsReadOnly="True" Height="350" GridLinesVisibility="All">
+                                                                <DataGrid.Columns>
+                                                                        <DataGridTextColumn Header="Номер" Binding="{Binding OrderNumber}" Width="115"/>
+                                                                        <DataGridTextColumn Header="Оборудование" Binding="{Binding EquipmentName}" Width="*"/>
+                                                                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="110"/>
+                                                                </DataGrid.Columns>
+                                                        </DataGrid>
+                                                </StackPanel>
+                                        </Border>
+                                </Grid>
+                        </TabItem>
+
+                        <!-- Раздел 7: Отчёты и аналитика (4 типа, предпросмотр, PDF/Excel и шаблоны) -->
+                        <TabItem Header="7. Отчёты">
+                                <StackPanel Spacing="12" Margin="14">
+                                        <TextBlock Text="Формирование и экспорт отчётов" FontSize="18" FontWeight="Bold"/>
+                                        <WrapPanel Orientation="Horizontal">
+                                                <ComboBox ItemsSource="{Binding ReportTypes}" SelectedItem="{Binding SelectedReportType}" Width="300" Margin="0,0,8,6"/>
+                                                <Button Content="Сформировать предпросмотр" Command="{Binding GenerateReportPreviewCommand}" Background="#2563EB" Foreground="White" Margin="0,0,8,6"/>
+                                                <Button Content="Экспорт в PDF" Command="{Binding ExportReportPdfCommand}" Background="#DC2626" Foreground="White" Margin="0,0,8,6"/>
+                                                <Button Content="Экспорт в Excel (CSV)" Command="{Binding ExportReportCsvCommand}" Background="#16A34A" Foreground="White" Margin="0,0,8,6"/>
+                                        </WrapPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBox Text="{Binding ReportPresetName}" Width="240" Watermark="Имя нового шаблона..."/>
+                                                <Button Content="Сохранить шаблон" Command="{Binding SaveReportPresetCommand}"/>
+                                                <ComboBox ItemsSource="{Binding SavedReportPresets}" SelectedItem="{Binding SelectedReportPreset}" Width="260" PlaceholderText="Сохранённые шаблоны..."/>
+                                        </StackPanel>
+                                        <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="15" MinHeight="220">
+                                                <StackPanel Spacing="10">
+                                                        <StackPanel Spacing="6">
+                                                                <TextBlock Text="Диаграмма состояния парка оборудования (%):" FontWeight="Bold"/>
+                                                                <ProgressBar Value="{Binding ChartInWorkPercent}" Maximum="100" Height="16" Foreground="#16A34A"/>
+                                                                <TextBlock FontSize="12" Foreground="#475569">
+                                                                        <Run Text="В работе: "/><Run Text="{Binding ChartInWorkPercent}"/><Run Text="%  |  В ремонте: "/><Run Text="{Binding ChartInRepairPercent}"/><Run Text="%"/>
+                                                                </TextBlock>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding ReportPreviewText}" FontFamily="Monospace" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                        </Border>
+                                </StackPanel>
+                        </TabItem>
                 </TabControl>
 
-                <!-- Нижняя строка состояния с системными уведомлениями и ошибками -->
+                <!-- Нижняя строка состояния -->
                 <Border Grid.Row="2" Background="#E2E8F0" Padding="15,0">
-                        <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" FontSize="12"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" VerticalAlignment="Center" FontSize="12"/>
+                                <ProgressBar Grid.Column="1" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="120" Height="6" VerticalAlignment="Center"/>
+                        </Grid>
                 </Border>
         </Grid>
-                <!-- Модальное окно создания новой заявки на ремонт / ТО -->
+                <!-- Модальное окно создания новой заявки -->
         <Border IsVisible="{Binding IsCreateOrderOpen}" Background="#80000000">
                 <Border Width="450" Padding="25" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel Spacing="12">
                                 <TextBlock Text="Новая заявка на ремонт / ТО" FontSize="18" FontWeight="Bold"/>
-
                                 <TextBlock Text="Оборудование:"/>
                                 <ComboBox ItemsSource="{Binding Equipments}" SelectedItem="{Binding SelectedEquipmentForOrder}" HorizontalAlignment="Stretch"/>
-
                                 <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,5,0">
                                                 <TextBlock Text="Тип заявки:"/>
@@ -215,13 +397,10 @@
                                                 <ComboBox ItemsSource="{Binding Priorities}" SelectedItem="{Binding NewOrderPriority}" HorizontalAlignment="Stretch"/>
                                         </StackPanel>
                                 </Grid>
-
                                 <TextBlock Text="Описание неисправности / работ:"/>
                                 <TextBox Text="{Binding NewOrderDescription}" Height="60" AcceptsReturn="True"/>
-
                                 <TextBlock Text="Причина отказа (обязательно для аварийной):"/>
                                 <TextBox Text="{Binding NewOrderFailureReason}"/>
-
                                 <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
                                         <Button Content="Отмена" Command="{Binding CancelCreateOrderCommand}"/>
                                         <Button Content="Создать заявку" Command="{Binding SubmitCreateOrderCommand}" Background="#16A34A" Foreground="White" FontWeight="Bold"/>
@@ -230,14 +409,14 @@
                 </Border>
         </Border>
 
-        <!-- Модальное окно назначения ремонтной бригады на выбранную заявку -->
+        <!-- Модальное окно назначения ремонтной бригады -->
         <Border IsVisible="{Binding IsAssignModalOpen}" Background="#80000000">
                 <Border Width="400" Padding="25" Background="White" CornerRadius="10" VerticalAlignment="Center" HorizontalAlignment="Center">
                         <StackPanel Spacing="12">
                                 <TextBlock Text="Назначение ремонтной бригады" FontSize="18" FontWeight="Bold"/>
                                 <TextBlock Text="Выберите бригаду:"/>
                                 <ComboBox ItemsSource="{Binding Brigades}" SelectedItem="{Binding SelectedBrigadeForAssign}" HorizontalAlignment="Stretch"/>
-                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0, 10, 0, 0">
+                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
                                         <Button Content="Отмена" Command="{Binding CloseAssignModalCommand}"/>
                                         <Button Content="Назначить" Command="{Binding SubmitAssignBrigadeCommand}" Background="#0284C7" Foreground="White" FontWeight="Bold"/>
                                 </StackPanel>
@@ -245,8 +424,8 @@
                 </Border>
         </Border>
 
-        <!-- Модальное окно завершения работ по заявке и списания материалов со склада -->
-        <Border IsVisible="{Binding IsCompleteModalOpen}" Background="#80000000"> 
+        <!-- Модальное окно завершения работ и списания материалов -->
+        <Border IsVisible="{Binding IsCompleteModalOpen}" Background="#80000000">
                 <Border Width="460" Padding="25" Background="White" CornerRadius="10" VerticalAlignment="Center" HorizontalAlignment="Center">
                         <StackPanel Spacing="12">
                                 <TextBlock Text="Завершение работ и списание материалов" FontSize="18" FontWeight="Bold"/>
@@ -264,40 +443,56 @@
                 </Border>
         </Border>
 
-        <!-- Модальное окно детальной карточки станка (история статусов и ремонтов) -->
+        <!-- Модальное окно карточки станка с 3 вкладками -->
         <Border IsVisible="{Binding IsEquipmentDetailsOpen}" Background="#80000000">
-                <Border Width="680" Height="460" Padding="25" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="700" Height="480" Padding="25" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Grid RowDefinitions="Auto,*,Auto">
-                                <TextBlock Grid.Row="0" Text="{Binding EquipmentsDetailsTitle}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="0" Text="{Binding EquipmentDetailsTitle}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
                                 <TabControl Grid.Row="1">
-                                        <TabItem Header="История статусов">
-                                                <DataGrid ItemsSource="{Binding SelectedEquipmentHistory}" AutoGenerateColumns="False" IsReadOnly="True">
-                                                        <DataGrid.Columns>
-                                                                <DataGridTextColumn Header="Старый статус" Binding="{Binding OldStatus}" Width="180"/>
-                                                                <DataGridTextColumn Header="Новый статус" Binding="{Binding NewStatus}" Width="180"/>
-                                                                <DataGridTextColumn Header="Дата изменения" Binding="{Binding ChangedAt}" Width="*"/>
-                                                        </DataGrid.Columns>
-                                                </DataGrid>
+                                        <TabItem Header="Основная информация">
+                                                <StackPanel Spacing="12" Margin="10">
+                                                        <TextBlock Text="{Binding EquipmentMainInfoText}" FontSize="14" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="История смены статусов:" FontWeight="Bold" Margin="0,8,0,0"/>
+                                                        <DataGrid ItemsSource="{Binding SelectedEquipmentHistory}" AutoGenerateColumns="False" IsReadOnly="True" Height="180">
+                                                                <DataGrid.Columns>
+                                                                        <DataGridTextColumn Header="Старый статус" Binding="{Binding OldStatus}" Width="180"/>
+                                                                        <DataGridTextColumn Header="Новый статус" Binding="{Binding NewStatus}" Width="180"/>
+                                                                        <DataGridTextColumn Header="Дата изменения" Binding="{Binding ChangedAt, StringFormat={}{0:dd.MM.yyyy HH:mm}}" Width="*"/>
+                                                                </DataGrid.Columns>
+                                                        </DataGrid>
+                                                </StackPanel>
                                         </TabItem>
-                                        <TabItem Header="История ремонтов">
-                                                <DataGrid ItemsSource="{Binding SelectedEquipmentOrder}" AutoGenerateColumns="False" IsReadOnly="True">
+                                        <TabItem Header="История заявок">
+                                                <DataGrid ItemsSource="{Binding SelectedEquipmentOrders}" AutoGenerateColumns="False" IsReadOnly="True">
                                                         <DataGrid.Columns>
                                                                 <DataGridTextColumn Header="Номер" Binding="{Binding OrderNumber}" Width="130"/>
                                                                 <DataGridTextColumn Header="Тип" Binding="{Binding OrderType}" Width="120"/>
                                                                 <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="130"/>
-                                                                <DataGridTextColumn Header="Окончание" Binding="{Binding PlannedEnd}" Width="*"/>
+                                                                <DataGridTextColumn Header="Окончание" Binding="{Binding PlannedEnd, StringFormat={}{0:dd.MM.yyyy HH:mm}}" Width="*"/>
+                                                        </DataGrid.Columns>
+                                                </DataGrid>
+                                        </TabItem>
+                                        <TabItem Header="История ТО">
+                                                <DataGrid ItemsSource="{Binding SelectedEquipmentMroHistory}" AutoGenerateColumns="False" IsReadOnly="True">
+                                                        <DataGrid.Columns>
+                                                                <DataGridTextColumn Header="Вид ТО" Binding="{Binding MroTypeName}" Width="240"/>
+                                                                <DataGridTextColumn Header="Дата" Binding="{Binding PlannedDate, StringFormat={}{0:dd.MM.yyyy}}" Width="130"/>
+                                                                <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="*"/>
                                                         </DataGrid.Columns>
                                                 </DataGrid>
                                         </TabItem>
                                 </TabControl>
-                                <Button Grid.Row="2" Content="Закрыть карточку" Command="{Binding CloseEquipmentDetailsCommand}" HorizontalAlignment="Right" Margin="0,10,0,0"/>
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                        <Button Content="+ Создать заявку" Command="{Binding CreateOrderFromEquipmentCardCommand}" Background="#16A34A" Foreground="White" FontWeight="Bold"/>
+                                        <Button Content="Закрыть карточку" Command="{Binding CloseEquipmentDetailsCommand}"/>
+                                </StackPanel>
                         </Grid>
                 </Border>
         </Border>
 
-        <!-- Экран автоблокировки сессии после 15 секунд бездействия -->
+        <!-- Экран автоблокировки сессии (15 секунд бездействия) -->
         <Border IsVisible="{Binding IsScreenLocked}" Background="#E60F172A">
-                <Border Width="360" Padding="30" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border Width="360" Padding="30" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel Spacing="14">
                                 <TextBlock Text="Сессия заблокирована" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Обнаружено бездействие более 15 секунд. Введите пароль для продолжения работы:" TextWrapping="Wrap" HorizontalAlignment="Center" Foreground="Gray"/>
@@ -307,6 +502,135 @@
                         </StackPanel>
                 </Border>
         </Border>
-   </Grid> 
+
+        <!-- Модальное окно ошибок с кнопкой «Повторить попытку» -->
+        <Border IsVisible="{Binding IsErrorModalOpen}" Background="#80000000">
+                <Border Width="420" Padding="24" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Spacing="14">
+                                <TextBlock Text="Ошибка выполнения операции" FontSize="18" FontWeight="Bold" Foreground="#DC2626"/>
+                                <TextBlock Text="{Binding ErrorModalText}" TextWrapping="Wrap" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                                        <Button Content="Закрыть" Command="{Binding CloseErrorModalCommand}"/>
+                                        <Button Content="Повторить попытку" Command="{Binding RefreshAllCommand}" Background="#2563EB" Foreground="White" FontWeight="Bold"/>
+                                </StackPanel>
+                        </StackPanel>
+                </Border>
+        </Border>
+
+        <!-- Всплывающее Toast-уведомление в правом нижнем углу -->
+        <Border IsVisible="{Binding IsToastVisible}" Background="{Binding ToastColor}"
+                Padding="16,10" CornerRadius="8" Margin="20"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                BoxShadow="0 4 12 0 #30000000">
+                <TextBlock Text="{Binding ToastMessage}" Foreground="White" FontWeight="SemiBold"/>
+        </Border>
+                <!-- Всплывающая панель уведомлений -->
+        <Border IsVisible="{Binding IsNotificationsOpen}" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
+                CornerRadius="8" Width="360" MaxHeight="280" Padding="14"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,20,0" BoxShadow="0 6 18 0 #30000000">
+                <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Оперативные уведомления" FontWeight="Bold"/>
+                                <Button Grid.Column="1" Content="✕" Command="{Binding ToggleNotificationsCommand}" Padding="4,1"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding NotificationsList}"/>
+                </StackPanel>
+        </Border>
+
+        <!-- Модальное окно добавления / редактирования оборудования -->
+        <Border IsVisible="{Binding IsEquipmentFormOpen}" Background="#80000000">
+                <Border Width="440" Padding="24" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Spacing="10">
+                                <TextBlock Text="{Binding EquipmentFormTitle}" FontSize="18" FontWeight="Bold"/>
+                                <TextBlock Text="Инвентарный номер:"/>
+                                <TextBox Text="{Binding EqInvNumber}"/>
+                                <TextBlock Text="Наименование станка:"/>
+                                <TextBox Text="{Binding EqName}"/>
+                                <TextBlock Text="Модель:"/>
+                                <TextBox Text="{Binding EqModel}"/>
+                                <TextBlock Text="Статус:"/>
+                                <ComboBox ItemsSource="{Binding EquipmentStatuses}" SelectedItem="{Binding EqStatus}" HorizontalAlignment="Stretch"/>
+                                <Grid ColumnDefinitions="*,*">
+                                        <StackPanel Grid.Column="0" Margin="0,0,5,0">
+                                                <TextBlock Text="Ввод в эксплуатацию:"/>
+                                                <DatePicker SelectedDate="{Binding EqEntryDate}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                                                <TextBlock Text="Ввод в работу:"/>
+                                                <DatePicker SelectedDate="{Binding EqStartedAt}"/>
+                                        </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                        <Button Content="Отмена" Command="{Binding CloseEquipmentFormCommand}"/>
+                                        <Button Content="Сохранить" Command="{Binding SubmitEquipmentFormCommand}" Background="#16A34A" Foreground="White" FontWeight="Bold"/>
+                                </StackPanel>
+                        </StackPanel>
+                </Border>
+        </Border>
+
+        <!-- Модальное окно добавления записи в график ТО -->
+        <Border IsVisible="{Binding IsScheduleFormOpen}" Background="#80000000">
+                <Border Width="440" Padding="24" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Spacing="10">
+                                <TextBlock Text="Новая запись в график ТО" FontSize="18" FontWeight="Bold"/>
+                                <TextBlock Text="Оборудование:"/>
+                                <ComboBox ItemsSource="{Binding Equipments}" SelectedItem="{Binding SchedEquipment}" HorizontalAlignment="Stretch"/>
+                                <TextBlock Text="Вид технического обслуживания:"/>
+                                <ComboBox ItemsSource="{Binding MroTypes}" SelectedItem="{Binding SchedMroType}" HorizontalAlignment="Stretch"/>
+                                <TextBlock Text="Плановая дата ТО:"/>
+                                <DatePicker SelectedDate="{Binding SchedPlannedDate}"/>
+                                <TextBlock Text="Ответственная бригада:"/>
+                                <ComboBox ItemsSource="{Binding Brigades}" SelectedItem="{Binding SchedBrigade}" HorizontalAlignment="Stretch"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                        <Button Content="Отмена" Command="{Binding CloseScheduleFormCommand}"/>
+                                        <Button Content="Добавить в график" Command="{Binding SubmitScheduleFormCommand}" Background="#0284C7" Foreground="White" FontWeight="Bold"/>
+                                </StackPanel>
+                        </StackPanel>
+                </Border>
+        </Border>
+        <Border IsVisible="{Binding IsDeleteConfirmOpen}" Background="#80000000">
+                <Border Width="420" Padding="24" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Spacing="14">
+                                <TextBlock Text="Подтверждение удаления" FontSize="18" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding DeleteConfirmText}" TextWrapping="Wrap" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                                        <Button Content="Отмена" Command="{Binding CancelDeleteEquipmentCommand}"/>
+                                        <Button Content="Да, удалить" Command="{Binding ConfirmDeleteEquipmentCommand}" Background="#DC2626" Foreground="White" FontWeight="Bold"/>
+                                </StackPanel>
+                        </StackPanel>
+                </Border>
+        </Border>
+        <!-- Модальное окно карточки заявки с таймлайном статусов, материалами и кнопками действий -->
+        <Border IsVisible="{Binding IsOrderDetailsOpen}" Background="#80000000">
+                <Border Width="640" Height="480" Padding="24" Background="White" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                                <TextBlock Grid.Row="0" Text="{Binding OrderDetailsTitle}" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
+                                <ScrollViewer Grid.Row="1">
+                                        <StackPanel Spacing="12">
+                                                <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="12">
+                                                        <TextBlock Text="{Binding OrderDetailsInfo}" TextWrapping="Wrap" FontSize="13"/>
+                                                </Border>
+        
+                                                <TextBlock Text="Хронология (таймлайн статусов):" FontWeight="Bold"/>
+                                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10">
+                                                        <ItemsControl ItemsSource="{Binding OrderTimelineLines}"/>
+                                                </Border>
+        
+                                                <TextBlock Text="Списанные материалы со склада:" FontWeight="Bold"/>
+                                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10">
+                                                        <ItemsControl ItemsSource="{Binding OrderMaterialsLines}"/>
+                                                </Border>
+                                        </StackPanel>
+                                </ScrollViewer>
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                        <Button Content="Назначить бригаду" Command="{Binding OpenAssignModalCommand}" Background="#0284C7" Foreground="White"/>
+                                        <Button Content="Закрыть заявку" Command="{Binding CloseSelectedOrderCommand}" Background="#2563EB" Foreground="White"/>
+                                        <Button Content="Закрыть окно" Command="{Binding CloseWorkOrderDetailsCommand}"/>
+                                </StackPanel>
+                        </Grid>
+                </Border>
+        </Border>
+
+   </Grid>
 
 </Window>

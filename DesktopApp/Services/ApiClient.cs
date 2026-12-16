@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -34,6 +35,8 @@ public class UserProfileDto
     [JsonPropertyName("role_name")] public string RoleName { get; set; } = string.Empty;
     [JsonPropertyName("workshop_id")] public int? WorkshopId { get; set; }
     [JsonPropertyName("workshop_name")] public string? WorkshopName { get; set; }
+    public string Initials => string.IsNullOrWhiteSpace(FullName) ? "П" : string.Concat(FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => s[0]));
+
 }
 
 /// <summary>
@@ -92,8 +95,21 @@ public class ScheduleItemDto
     [JsonPropertyName("brigade_name")] public string? BrigadeName { get; set; }
     [JsonPropertyName("is_overdue")] public bool IsOverdue { get; set; }
     [JsonPropertyName("is_upcoming")] public bool IsUpcoming { get; set; }
+    [JsonPropertyName("equipmentId")] public int EquipmentId { get; set; }
+
     public string AlertLabel => IsOverdue ? "ПРОСРОЧЕНО" : (IsUpcoming ? "СКОРО ТО" : "В графике");
+    public string RowBgColor => IsOverdue ? "#FEE2E2" : (IsUpcoming ? "#FEF3C7" : "Transparent");
+
 }
+
+public class MroTypeItemDto
+{
+    [JsonPropertyName("id")] public int Id { get; set; }
+    [JsonPropertyName("code")] public string Code { get; set; } = string.Empty;
+    [JsonPropertyName("typeName")] public string TypeName { get; set; } = string.Empty;
+    public override string ToString() => $"{Code} — {TypeName}";
+}
+
 
 /// <summary>
 /// Справочный элемент ремонтной бригады.
@@ -105,6 +121,9 @@ public class BrigadeItemDto
     [JsonPropertyName("brigadeName")] public string BrigadeName { get; set; } = string.Empty;
     [JsonPropertyName("specialization")] public string Specialization { get; set; } = string.Empty;
     public override string ToString() => $"{BrigadeName} ({Specialization})";
+    public int ActiveOrdersCount { get; set; }
+    public string LoadStatus => ActiveOrdersCount > 0 ? $"В работе ({ActiveOrdersCount} заявок)" : "Свободна";
+
 }
 
 /// <summary>
@@ -175,7 +194,49 @@ public class DashboardSummaryDto
     [JsonPropertyName("active_orders")] public int ActiveOrders { get; set; }
     [JsonPropertyName("overdue_orders")] public int OverduOrders { get; set; }
     [JsonPropertyName("total_downtime_hours")] public decimal TotalDowntimeHours { get; set; }
+    [JsonPropertyName("today_orders")] public int TodayOrders { get; set; }
+    [JsonPropertyName("avg_completion_hours")] public double AvgCompletionHours { get; set; }
+
 }
+public class AuditTimelineItemDto
+{
+    [JsonPropertyName("oldValue")] public string? OldValue { get; set; }
+    [JsonPropertyName("newValue")] public string NewValue { get; set; } = string.Empty;
+    [JsonPropertyName("createdAt")] public DateTime CreatedAt { get; set; }
+    public string DisplayLine => $"{CreatedAt:dd.MM.yyyy HH:mm}  |  {OldValue ?? "—"}  →  {NewValue}";
+}
+
+public class WorkOrderMaterialWriteOffDto
+{
+    [JsonPropertyName("quantity")] public decimal Quantity { get; set; }
+    [JsonPropertyName("historicalPrice")] public decimal HistoricalPrice { get; set; }
+    [JsonPropertyName("commentText")] public string? CommentText { get; set; }
+    [JsonPropertyName("material")] public MaterialItemDto? Material { get; set; }
+    public string DisplayLine => $"{Material?.MaterialName ?? "Материал"}: {Quantity} {Material?.Unit ?? "шт."} × {HistoricalPrice} ₽";
+}
+
+public class WorkOrderFullDetailsDto
+{
+    [JsonPropertyName("work_order")] public WorkOrderDetailsHeaderDto WorkOrder { get; set; } = new();
+    [JsonPropertyName("timeline")] public List<AuditTimelineItemDto> Timeline { get; set; } = [];
+}
+
+public class WorkOrderDetailsHeaderDto
+{
+    [JsonPropertyName("id")] public int Id { get; set; }
+    [JsonPropertyName("orderNumber")] public string OrderNumber { get; set; } = string.Empty;
+    [JsonPropertyName("orderType")] public string OrderType { get; set; } = string.Empty;
+    [JsonPropertyName("priority")] public string Priority { get; set; } = string.Empty;
+    [JsonPropertyName("status")] public string Status { get; set; } = string.Empty;
+    [JsonPropertyName("description")] public string Description { get; set; } = string.Empty;
+    [JsonPropertyName("failureReason")] public string? FailureReason { get; set; }
+    [JsonPropertyName("completionReport")] public string? CompletionReport { get; set; }
+    [JsonPropertyName("downtimeHours")] public decimal DowntimeHours { get; set; }
+    [JsonPropertyName("createdAt")] public DateTime CreatedAt { get; set; }
+    [JsonPropertyName("workOrderMaterials")] public List<WorkOrderMaterialWriteOffDto> WorkOrderMaterials { get; set; } = [];
+}
+
+
 /// <summary>
 /// Клиент для взаимодействия с REST API ИС «ТОиР-Проф» и сохранения локальных черновиков в офлайн-режиме.
 /// </summary>
@@ -333,6 +394,17 @@ public class ApiClient
         }
     }
 
+    public async Task<WorkOrderFullDetailsDto?> GetWorkOrderDetailsAsync(int id)
+    {
+        try
+        {
+            var env = await _http.GetFromJsonAsync<ApiEnvelope<WorkOrderFullDetailsDto>>($"/api/work-orders/{id}");
+            return env?.Data;
+        }
+        catch (Exception ex) { LogError("GetWorkOrderDetailsAsync", ex); return null; }
+    }
+    
+
     /// <summary>
     /// Получает подробную карточку станка с историей статусов и ремонтов.
     /// </summary>
@@ -451,9 +523,157 @@ public class ApiClient
         return JsonSerializer.Deserialize<CreateOrderPayload>(json);
     }
 
+    private static readonly string AppDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ToirProf");
+    private static readonly string SessionFilePath = Path.Combine(AppDir, "session.json");
+    private static readonly string SettingsFilePath = Path.Combine(AppDir, "settings.json");
+    private static readonly string LogFilePath = Path.Combine(AppDir, "error.log");
+
+    public static void LogError(string context, Exception ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppDir);
+            File.AppendAllText(LogFilePath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{context}] {ex.GetType().Name}: {ex.Message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    public async Task SaveSessionAsync(string token, UserProfileDto user, string password)
+    {
+        Directory.CreateDirectory(AppDir);
+        await File.WriteAllTextAsync(SessionFilePath, JsonSerializer.Serialize(new { Token = token, User = user, Password = password }));
+    }
+
+    public bool TryRestoreSession()
+    {
+        try
+        {
+            if (!File.Exists(SessionFilePath)) return false;
+            using var doc = JsonDocument.Parse(File.ReadAllText(SessionFilePath));
+            var token = doc.RootElement.GetProperty("Token").GetString();
+            var user = JsonSerializer.Deserialize<UserProfileDto>(doc.RootElement.GetProperty("User").GetRawText());
+            var pwd = doc.RootElement.GetProperty("Password").GetString();
+            if (string.IsNullOrWhiteSpace(token) || user == null) return false;
+            _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            CurrentUser = user;
+            LastPassword = pwd;
+            return true;
+        }
+        catch (Exception ex) { LogError("TryRestoreSession", ex); return false; }
+    }
+
+    public void ClearSession()
+    {
+        if (File.Exists(SessionFilePath)) File.Delete(SessionFilePath);
+    }
+
+    public async Task<(bool Ok, string Message)> DeleteEquipmentAsync(int id)
+    {
+        try
+        {
+            var resp = await _http.DeleteAsync($"/api/equipment/{id}");
+            var env = await resp.Content.ReadFromJsonAsync<ApiEnvelope<object>>();
+            if ((int)resp.StatusCode == 409)
+                return (false, env?.Message ?? "Ошибка 409 Conflict: у оборудования есть связанные заявки или записи ТО");
+            return (resp.IsSuccessStatusCode, env?.Message ?? "Оборудование удалено");
+        }
+        catch (Exception ex) { LogError("DeleteEquipmentAsync", ex); return (false, ex.Message); }
+    }
+
+    public async Task<byte[]?> DownloadBytesAsync(string url)
+    {
+        try
+        {
+            return await _http.GetByteArrayAsync(url);
+        }
+        catch (Exception ex) { LogError("DownloadBytesAsync", ex); return null; }
+    }
+
+    public async Task<string?> ExportReportPdfUrlAsync(string reportType, DateTime from, DateTime to)
+    {
+        try
+        {
+            var resp = await _http.PostAsJsonAsync("/api/reports/export", new { reportType, workshopId = CurrentUser?.WorkshopId, dateFrom = from, dateTo = to });
+            if (!resp.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            return doc.RootElement.GetProperty("data").GetProperty("download_url").GetString();
+        }
+        catch (Exception ex) { LogError("ExportReportPdfUrlAsync", ex); return null; }
+    }
+
+    public (double FontSize, int PageSize) LoadSettings()
+    {
+        try
+        {
+            if (!File.Exists(SettingsFilePath)) return (13, 25);
+            using var doc = JsonDocument.Parse(File.ReadAllText(SettingsFilePath));
+            return (doc.RootElement.GetProperty("FontSize").GetDouble(), doc.RootElement.GetProperty("PageSize").GetInt32());
+        }
+        catch { return (13, 25); }
+    }
+
+    public void SaveSettings(double fontSize, int pageSize)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppDir);
+            File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(new { FontSize = fontSize, PageSize = pageSize }));
+        }
+        catch { }
+    }
+
+        public async Task<(bool Ok, string Message)> SaveEquipmentAsync(int? id, string invNumber, string name, string model, DateTime entryDate, DateTime startedAt, string status, int workshopId)
+    {
+        try
+        {
+            var payload = new
+            {
+                inventoryNumber = invNumber,
+                equipmentName = name,
+                equipmentModel = model,
+                serialNumber = (string?)null,
+                manufacturer = "АО ПМЗ",
+                entryDate,
+                startedAt,
+                decommissionedAt = (DateTime?)null,
+                status,
+                workshopId
+            };
+            var resp = id.HasValue
+                ? await _http.PutAsJsonAsync($"/api/equipment/{id.Value}", payload)
+                : await _http.PostAsJsonAsync("/api/equipment", payload);
+
+            var env = await resp.Content.ReadFromJsonAsync<ApiEnvelope<object>>();
+            return (resp.IsSuccessStatusCode, env?.Message ?? (resp.IsSuccessStatusCode ? "Оборудование сохранено" : "Ошибка сохранения оборудования"));
+        }
+        catch (Exception ex) { LogError("SaveEquipmentAsync", ex); return (false, ex.Message); }
+    }
+
+    public async Task<List<MroTypeItemDto>> GetMroTypesAsync()
+    {
+        try
+        {
+            var env = await _http.GetFromJsonAsync<ApiEnvelope<List<MroTypeItemDto>>>("/api/mro-types");
+            return env?.Data ?? [];
+        }
+        catch (Exception ex) { LogError("GetMroTypesAsync", ex); return []; }
+    }
+
+    public async Task<(bool Ok, string Message)> CreateScheduleEntryAsync(int equipmentId, int mroTypeId, DateTime plannedDate, int? brigadeId)
+    {
+        try
+        {
+            var resp = await _http.PostAsJsonAsync("/api/schedule", new { equipmentId, mroTypeId, plannedDate, responsibleBrigadeId = brigadeId });
+            var env = await resp.Content.ReadFromJsonAsync<ApiEnvelope<object>>();
+            return (resp.IsSuccessStatusCode, env?.Message ?? "Запись добавлена в график ТО");
+        }
+        catch (Exception ex) { LogError("CreateScheduleEntryAsync", ex); return (false, ex.Message); }
+    }
+
+
     /// <summary>
     /// Удаляет файл локального черновика после успешной отправки заявки на сервер.
-    /// 
+    /// </summary>
     public void DeleteDraft()
     {
         if (File.Exists(DraftFilePath)) File.Delete(DraftFilePath);

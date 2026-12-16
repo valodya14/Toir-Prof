@@ -45,8 +45,10 @@ public static class WorkOrderCalculator
     /// <summary>
     /// Проверяет заполненность обязательных полей и соблюдение бизнес-правил при создании заявки.
     /// </summary>
-    public static (bool IsValid, string ErrorMessage) ValidateWorkOrder(WorkOrderValidationInput input)
+    public static (bool IsValid, string ErrorMessage) ValidateWorkOrder(WorkOrderValidationInput input, DateTime? currentTime = null)
     {
+        var now = currentTime ?? DateTime.Now;
+
         if (!input.EquipmentId.HasValue || input.EquipmentId <= 0)
             return (false, "Не выбрано оборудование");
 
@@ -56,12 +58,14 @@ public static class WorkOrderCalculator
         if (string.IsNullOrWhiteSpace(input.Description))
             return (false, "Не заполнено описание работ");
 
-        // Для аварийных заявок обязательно требуется указать причину поломки
         if (input.OrderType == "аварийная" && string.IsNullOrWhiteSpace(input.FailureReason))
-            return (false, "Для аварийной заявки обязательна причина отказа");
+            return (false, "Причина обязательна для аварийных заявок");
 
         if (!input.PlannedStart.HasValue || !input.PlannedEnd.HasValue)
             return (false, "Не указаны плановые даты");
+
+        if (input.PlannedStart.Value < now.AddMinutes(-1))
+            return (false, "Плановое начало не может быть в прошлом");
 
         if (input.PlannedEnd <= input.PlannedStart)
             return (false, "Плановое окончание работы должно быть позже планового начала");
