@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, emitToast } from '../api/client';
 
+const WORKSHOPS_LIST = [
+  { id: 1, code: 'МСЦ', name: 'Механосборочный цех (МСЦ)', head: 'Иванов Сергей Петрович', profile: 'Токарная, фрезерная и расточная металлообработка' },
+  { id: 2, code: 'СТЦ', name: 'Сварочно-термический цех (СТЦ)', head: 'Петров Дмитрий Николаевич', profile: 'Сварка металлоконструкций и термообработка деталей' },
+  { id: 3, code: 'ЭТЦ', name: 'Электротехнический цех (ЭТЦ)', head: 'Сидоров Михаил Иванович', profile: 'Обслуживание силового электрооборудования и систем ЧПУ' },
+];
+
 export function DictionariesView({ syncVersion }: { syncVersion: number }) {
-  const [tab, setTab] = useState<'mro' | 'materials' | 'brigades'>('mro');
+  const [tab, setTab] = useState<'mro' | 'materials' | 'brigades' | 'workshops'>('mro');
   const [mroTypes, setMroTypes] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
   const [brigades, setBrigades] = useState<any[]>([]);
+  const [equipments, setEquipments] = useState<any[]>([]);
 
-  // Поля добавления нового вида ТО
   const [code, setCode] = useState('');
   const [typeName, setTypeName] = useState('');
   const [periodDays, setPeriodDays] = useState('30');
@@ -15,14 +21,16 @@ export function DictionariesView({ syncVersion }: { syncVersion: number }) {
 
   const loadAll = useCallback(async () => {
     try {
-      const [mroRes, matRes, brRes] = await Promise.all([
+      const [mroRes, matRes, brRes, eqRes] = await Promise.all([
         api.get('/api/mro-types', { params: { onlyActive: false } }),
         api.get('/api/materials'),
         api.get('/api/brigades'),
+        api.get('/api/equipment', { params: { pageSize: 200 } }),
       ]);
       setMroTypes(mroRes.data.data || []);
       setMaterials(matRes.data.data || []);
       setBrigades(brRes.data.data || []);
+      setEquipments(eqRes.data.data?.items || []);
     } catch {
       // Обработано в client.ts
     }
@@ -61,7 +69,7 @@ export function DictionariesView({ syncVersion }: { syncVersion: number }) {
       emitToast('success', 'Вид ТО деактивирован');
       loadAll();
     } catch {
-      // Вернёт 409 Conflict, если есть активные записи графика ТО
+      // Обработано в client.ts
     }
   };
 
@@ -69,11 +77,12 @@ export function DictionariesView({ syncVersion }: { syncVersion: number }) {
     <div>
       <h2 style={{ margin: '0 0 14px', fontSize: 20 }}>Справочники (НСИ)</h2>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[
           { id: 'mro', label: 'Виды ТО и нормативы' },
           { id: 'materials', label: 'Складские материалы' },
           { id: 'brigades', label: 'Ремонтные бригады' },
+          { id: 'workshops', label: 'Цеха предприятия' },
         ].map((t) => (
           <button
             key={t.id}
@@ -189,6 +198,37 @@ export function DictionariesView({ syncVersion }: { syncVersion: number }) {
           </table>
         </div>
       )}
+
+            {tab === 'workshops' && (
+        <div style={{ background: '#fff', padding: 16, borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ background: '#f1f5f9', textAlign: 'left' }}>
+                <th style={{ padding: 9 }}>Код</th>
+                <th style={{ padding: 9 }}>Наименование цеха</th>
+                <th style={{ padding: 9 }}>Ответственный мастер</th>
+                <th style={{ padding: 9 }}>Специализация</th>
+                <th style={{ padding: 9, textAlign: 'center' }}>Единиц оборудования</th>
+              </tr>
+            </thead>
+            <tbody>
+              {WORKSHOPS_LIST.map((w) => {
+                const eqCount = equipments.filter((e) => e.workshop_name === w.name).length;
+                return (
+                  <tr key={w.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: 8, fontWeight: 700 }}>{w.code}</td>
+                    <td style={{ padding: 8 }}>{w.name}</td>
+                    <td style={{ padding: 8 }}>{w.head}</td>
+                    <td style={{ padding: 8 }}>{w.profile}</td>
+                    <td style={{ padding: 8, textAlign: 'center', fontWeight: 700 }}>{eqCount}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
+

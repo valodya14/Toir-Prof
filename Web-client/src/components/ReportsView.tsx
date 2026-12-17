@@ -2,6 +2,31 @@ import { useState } from 'react';
 import { api, emitToast } from '../api/client';
 import { exportElementToPdf, exportRowsToCsv } from '../utils/exportUtils';
 
+const COLUMN_LABELS: Record<string, string> = {
+  id: 'ID',
+  orderNumber: 'Номер заявки',
+  equipment_name: 'Оборудование',
+  workshop_name: 'Цех',
+  orderType: 'Тип заявки',
+  priority: 'Приоритет',
+  status: 'Статус',
+  brigade_name: 'Бригада',
+  createdAt: 'Дата создания',
+  plannedStart: 'План. начало',
+  plannedEnd: 'План. окончание',
+  equipment: 'Оборудование',
+  downtime_hours: 'Простой (ч)',
+  article: 'Артикул',
+  materialName: 'Наименование материала',
+  unit: 'Ед. изм.',
+  stockQuantity: 'Остаток',
+  minQuantity: 'Мин. порог',
+  storageLocation: 'Место хранения',
+  unitPrice: 'Цена (руб)',
+  mro_type_name: 'Вид ТО',
+  plannedDate: 'Плановая дата',
+};
+
 export function ReportsView() {
   const [reportType, setReportType] = useState('orders');
   const [workshopId, setWorkshopId] = useState('');
@@ -45,6 +70,19 @@ export function ReportsView() {
     }
   };
 
+  const handleCsvExport = () => {
+    const translatedRows = rows.map((row) => {
+      const obj: Record<string, unknown> = {};
+      Object.keys(row).slice(0, 8).forEach((k) => {
+        obj[COLUMN_LABELS[k] || k] = row[k];
+      });
+      return obj;
+    });
+    exportRowsToCsv(translatedRows, `report_${reportType}.csv`);
+  };
+
+  const visibleKeys = rows.length > 0 ? Object.keys(rows[0]).filter((k) => COLUMN_LABELS[k]).slice(0, 7) : [];
+
   return (
     <div>
       <h2 style={{ margin: '0 0 14px', fontSize: 20 }}>Формирование и экспорт отчётов</h2>
@@ -71,7 +109,7 @@ export function ReportsView() {
         <button onClick={generatePreview} style={{ padding: '8px 14px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
           Сформировать
         </button>
-        <button onClick={() => exportRowsToCsv(rows, `report_${reportType}.csv`)} style={{ padding: '8px 14px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
+        <button onClick={handleCsvExport} style={{ padding: '8px 14px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
           Экспорт Excel (CSV)
         </button>
         <button onClick={() => exportElementToPdf('report-preview-box', `Отчёт_${reportType}`)} style={{ padding: '8px 14px', background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
@@ -86,16 +124,16 @@ export function ReportsView() {
         {rows.length === 0 ? (
           <div style={{ color: '#64748b', fontSize: 14 }}>Выберите параметры и нажмите «Сформировать» для предпросмотра отчёта.</div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ background: '#f1f5f9', textAlign: 'left' }}>
-                {Object.keys(rows[0]).slice(0, 7).map((k) => <th key={k} style={{ padding: 8 }}>{k}</th>)}
+                {visibleKeys.map((k) => <th key={k} style={{ padding: 10 }}>{COLUMN_LABELS[k]}</th>)}
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  {Object.keys(rows[0]).slice(0, 7).map((k) => <td key={k} style={{ padding: 8 }}>{String(r[k] ?? '—')}</td>)}
+                  {visibleKeys.map((k) => <td key={k} style={{ padding: 9 }}>{String(r[k] ?? '—')}</td>)}
                 </tr>
               ))}
             </tbody>
