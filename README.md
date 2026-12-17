@@ -33,7 +33,6 @@
 │       ├── api/          # HTTP-клиент Axios с интерцепторами ошибок
 │       ├── components/   # Layout и экраны (Dashboard, Analytics, Orders, Equipment, Schedule, Dictionaries, Reports, Users)
 │       └── utils/        # Утилиты экспорта в PNG, CSV и PDF
-├── Release/              # Готовый установочный RPM-пакет (toir-prof-1.0.0-1.x86_64.rpm)
 └── Docs/                 # Документация проекта
     ├── API_DOCS.md       # Спецификация REST API
     ├── DEPLOYMENT.md     # Инструкция по развёртыванию и администрированию
